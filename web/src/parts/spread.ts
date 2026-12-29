@@ -1,4 +1,4 @@
-import { Vector3, type Matrix4 } from "three";
+import { Vector3, type Box3, type Matrix4 } from "three";
 
 /** How far the parts are spread, for an eye that has to see all of them. */
 export interface Spread {
@@ -8,6 +8,19 @@ export interface Spread {
   shift: Vector3;
   /** Where each part stands, once they are drawn. */
   poses?: Matrix4[];
+}
+
+/** What says from moment to moment where each part is, instead of the slider, the lids and the joints: the steps, or a trial. */
+export interface Leads {
+  listen: (tell: () => void) => () => void;
+  /** `boxes`: around each part. `whole`: around all of it, as it is drawn. `stood`: how the sliders have the joints. */
+  stand: (boxes: Box3[], whole: Box3, stood: readonly number[]) => Spread & {
+    poses: Matrix4[];
+    /** Which parts one sees by now. Without it, all of them. */
+    there?: boolean[];
+    /** How far each joint is bent, for the cords that go along. Without it, they are as drawn. */
+    bent?: number[];
+  };
 }
 
 export const together = (): Spread => ({ far: 1, shift: new Vector3() });

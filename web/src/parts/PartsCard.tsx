@@ -16,6 +16,8 @@ export interface PartsCardProps {
   /** Reset and Save, when they stand nowhere else. */
   unsaved?: ReactNode;
   rests?: boolean;
+  /** A trial moves them now: whatever else would move them waits. */
+  plays?: boolean;
   colour: Paint;
   /** What one sets for the colour of one part (filaments/Colour.tsx). */
   colouring?: ((part: string, onPicking: (open: boolean) => void) => ReactNode) | undefined;
@@ -26,7 +28,7 @@ const nothing = () => {};
 const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" });
 
 /** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
-export function PartsCard({ parts, left, below, unsaved, rests, colour, colouring, onPicking = nothing }: PartsCardProps) {
+export function PartsCard({ parts, left, below, unsaved, rests, plays, colour, colouring, onPicking = nothing }: PartsCardProps) {
   const [painting, setPainting] = useState<string | null>(null);
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
@@ -39,7 +41,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
   }
   const comesApart = about?.parts.some((part) => part.move.some((side) => side !== 0));
   return (
-    <section className="card parts" aria-label="Parts" data-many={list.length > MANY || undefined} data-below={below || undefined} style={style}>
+    <section className="card parts" aria-label="Parts" data-many={list.length > MANY || undefined} data-below={below || undefined} data-plays={plays || undefined} style={style}>
       <div className="head">
         <b>Parts</b>
         {unsaved}
@@ -57,7 +59,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
               <b>{part.name}</b>
               <span>{measures(part.size_mm)}</span>
             </button>
-            {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at)} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
+            {about?.parts[at]?.opens ? <button type="button" className="text-button" aria-label={`${open.has(at) ? "Close" : "Open"} ${part.name}`} disabled={hidden.has(at) || plays} onClick={() => parts.lift(at)}>{open.has(at) ? "Close" : "Open"}</button> : null}
             <button type="button" className="icon-button" aria-label={`Show ${part.name}`} aria-pressed={!hidden.has(at)} data-hint={hidden.has(at) ? "Show it" : "Hide it"} data-more={hidden.has(at) ? undefined : "To see what’s behind it. Your download still has it"} onClick={() => parts.hide(at)}>
               <Icon name={hidden.has(at) ? "hidden" : "view"} />
             </button>
@@ -70,7 +72,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
           <span aria-hidden="true">Together</span>
           <span className="slide" style={{ "--at": apart } as CSSProperties}>
             <i />
-            <input type="range" min={0} max={100} value={Math.round(apart * 100)} aria-label="Pull the parts apart" aria-valuetext={apart === 0 ? "Together" : apart === 1 ? "Apart" : `${Math.round(apart * 100)} percent apart`} onChange={(event) => parts.pull(Number(event.target.value) / 100)} />
+            <input type="range" min={0} max={100} value={Math.round(apart * 100)} disabled={plays} aria-label="Pull the parts apart" aria-valuetext={apart === 0 ? "Together" : apart === 1 ? "Apart" : `${Math.round(apart * 100)} percent apart`} onChange={(event) => parts.pull(Number(event.target.value) / 100)} />
           </span>
           <span aria-hidden="true">Apart</span>
         </div>
@@ -84,7 +86,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
               <b>{bends.slides ? `${Number(bent[at]!.toFixed(1))} mm` : `${Math.round(bent[at]!)}°`}</b>
               <span className="slide" style={{ "--at": (bent[at]! - bends.from) / (bends.to - bends.from) } as CSSProperties}>
                 <i />
-                <input type="range" min={bends.from} max={bends.to} step={bends.slides && bends.to - bends.from < 200 ? 0.5 : 1} value={bent[at]} aria-label={bends.label} aria-valuetext={bends.slides ? `${Number(bent[at]!.toFixed(1))} millimetres` : `${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />
+                <input type="range" min={bends.from} max={bends.to} step={bends.slides && bends.to - bends.from < 200 ? 0.5 : 1} value={bent[at]} aria-label={bends.label} aria-valuetext={bends.slides ? `${Number(bent[at]!.toFixed(1))} millimetres` : `${Math.round(bent[at]!)} degrees`} disabled={rests || plays} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />
               </span>
             </label>
           ))}

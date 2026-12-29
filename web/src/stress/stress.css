@@ -37,6 +37,3 @@
 .stress .signs > li { display: flex; align-items: baseline; gap: var(--x8); }
 .stress .signs .icon { flex: none; align-self: center; color: var(--ink); }
 .stress .signs .icon[data-full] { fill: currentColor; }
-
-/* with four words the bar needs more room before it can show their signs, too */
-@container (max-width: 610px) { .bar:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) > .with-sign > .icon { display: none; } }

@@ -65,9 +65,9 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
       spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y), poses };
     };
     if (walk) {
-      followAll(geometry.parts, each, []);
-      const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
-      now.bent = list.map(() => 0); // afterwards they bend again, softly
+      const { poses, there, bent = list.map(() => 0), ...spread } = walk.stand(boxes, geometry.box, parts.bent);
+      followAll(geometry.parts, each, bent);
+      Object.assign(now, { apart: 0, open: list.map(() => 0), bent }); // from there they bend again afterwards, softly
       asked.current = false;
       return stand(poses, spread, there);
     }

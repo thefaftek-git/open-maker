@@ -273,14 +273,18 @@ describe("the bar", () => {
     render(<Stage built={built} seen={built} version={1} colour={{ hexes: ["#888888"], finish: "" }} room={{ left: 0, right: 0, top: 0, bottom: 0 }} dimmed={false} area={null} facings={{}} rests={false} forSteps={{ title: "Arm", filament: () => undefined, onAsk: () => {} }} />);
     const view = () => seen.props as ViewProps;
     const cards = () => ["Stress test", "Weight", "How to put it together"].filter((name) => screen.queryByRole("region", { name }));
-    const press = (name: string) => userEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name }));
-    await press("Stress");
+    const press = (name: string | RegExp) => userEvent.click(within(screen.getByRole("toolbar")).getByRole("button", { name }));
+    const find = async (name: RegExp) => {
+      await press("Find out");
+      await press(name);
+    };
+    await find(/^Stress/);
     expect(cards()).toEqual(["Stress test"]);
     await waitFor(() => expect(view().stress?.test).toEqual(TEST));
-    await press("Weight");
+    await find(/^Weight/);
     expect(cards()).toEqual(["Weight"]);
     expect(view().stress).toBeNull();
-    await press("Stress");
+    await find(/^Stress/);
     expect(cards()).toEqual(["Stress test"]);
     await press("Put it together");
     expect(cards()).toEqual(["How to put it together"]);

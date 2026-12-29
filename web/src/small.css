@@ -65,12 +65,6 @@
   .maker[data-sheet] .foot { display: none; }
   .foot { bottom: calc(var(--covered) + var(--x8)); padding: 0 var(--x8); }
   .foot .bar { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
-  /* the signs in one row, and the words in the next */
-  @container (max-width: 460px) {
-    .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign)::before { content: ""; order: 1; flex-basis: 100%; }
-    .foot [role="toolbar"] > .with-sign { order: 2; }
-    .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) > .with-sign { padding-inline: var(--x6); } /* five words in one row */
-  }
   .told { bottom: calc(var(--covered) + var(--tool) + 3 * var(--x8)); }
   .maker[data-sheet] .told { bottom: calc(var(--covered) + var(--x8)); }
   .at-work { bottom: calc(var(--covered) + var(--x16)); }

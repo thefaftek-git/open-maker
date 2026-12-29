@@ -50,7 +50,7 @@ export function nearestSpans({ through }: Cord, corners: ArrayLike<number>, from
   return found;
 }
 
-const drawn = new WeakMap<BufferGeometry, { spans: Uint8Array; first: Float32Array; normals: Float32Array | null; from: number }>();
+const drawn = new WeakMap<BufferGeometry, { spans: Uint8Array; first: Float32Array; normals: Float32Array | null; from: number; ways?: Matrix4[] }>();
 
 /** A geometry of its own for a cord: its corners move while a joint does, and those of the whole design stay where they are. */
 export function ownCorners(shared: BufferGeometry, cord: Cord): BufferGeometry {
@@ -69,15 +69,33 @@ export function ownCorners(shared: BufferGeometry, cord: Cord): BufferGeometry {
 /** Puts the corners of a cord where its parts have taken it. */
 export function follow(own: BufferGeometry, ways: Matrix4[]): void {
   const kept = drawn.get(own);
-  if (!kept) return;
+  if (!kept || kept.ways?.every((way, span) => way.equals(ways[span]!))) return; // nothing has moved it since the last picture
+  kept.ways = ways;
   const positions = own.getAttribute("position") as BufferAttribute;
-  const point = new Vector3();
-  kept.spans.forEach((span, corner) => point.fromArray(kept.first, corner * 3).applyMatrix4(ways[span]!).toArray(positions.array, corner * 3));
+  // Number by number: a cord may have many thousand corners, and there are fifty pictures in a second.
+  const [corners, first] = [positions.array, kept.first];
+  const moves = ways.map((way) => way.elements);
+  for (let corner = 0, at = 0; corner < kept.spans.length; corner += 1, at += 3) {
+    const m = moves[kept.spans[corner]!]!;
+    const [x, y, z] = [first[at]!, first[at + 1]!, first[at + 2]!];
+    corners[at] = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
+    corners[at + 1] = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
+    corners[at + 2] = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
+  }
   positions.needsUpdate = true;
   const normals = own.getAttribute("normal") as BufferAttribute | undefined;
   if (normals && kept.normals) {
-    const turns = ways.map((way) => new Matrix3().getNormalMatrix(way));
-    kept.spans.forEach((span, corner) => point.fromArray(kept.normals!, corner * 3).applyNormalMatrix(turns[span]!).toArray(normals.array, corner * 3));
+    const turns = ways.map((way) => new Matrix3().getNormalMatrix(way).elements);
+    const [across, before] = [normals.array, kept.normals];
+    for (let corner = 0, at = 0; corner < kept.spans.length; corner += 1, at += 3) {
+      const m = turns[kept.spans[corner]!]!;
+      const [x, y, z] = [before[at]!, before[at + 1]!, before[at + 2]!];
+      const [a, b, c] = [m[0]! * x + m[3]! * y + m[6]! * z, m[1]! * x + m[4]! * y + m[7]! * z, m[2]! * x + m[5]! * y + m[8]! * z];
+      const long = Math.sqrt(a * a + b * b + c * c) || 1;
+      across[at] = a / long;
+      across[at + 1] = b / long;
+      across[at + 2] = c / long;
+    }
     normals.needsUpdate = true;
   }
   own.computeBoundingBox();

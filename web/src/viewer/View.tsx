@@ -23,6 +23,7 @@ import { DRAWN_OVER } from "./Pointer";
 import { sizeOf, type PartGeometry } from "./geometry";
 import { Balance } from "../weight/Balance";
 import { placeOf, reachOf, Stressed, type Shown } from "../stress";
+import { Things, type Run } from "../trials";
 import { depthOf, seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
@@ -36,6 +37,8 @@ export interface Room {
   bottom: number;
   /** So much of the left is only covered for a moment, by a card that somebody opened. */
   briefly?: number;
+  /** What it is otherwise, while a trial is looked at: one steps back until all of that is seen in the room that is left, and forward again afterwards. */
+  usual?: Room | undefined;
   /** The same for the bottom: on a phone, the sheet or what stays below the design. Whatever its height becomes, the design is as large as it fits over it. */
   sheet?: number;
   /** Only on a phone: where its sheet comes from, which says how it is held. */
@@ -65,6 +68,8 @@ export interface ViewProps {
   balance?: Vector3 | null | undefined;
   /** The stress test that one looks at: only its piece is there then, and a shade of the rest. */
   stress?: Shown | null | undefined;
+  /** The trial that is looked at: the parts go by it, and it has loose things of its own. */
+  trial?: Run | null | undefined;
   /** Present while a hand may push the design (tryit): what moves it, and how far one stands back for it. */
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
@@ -86,7 +91,7 @@ const comesTo = (orbit: OrbitControlsImpl, least: number) => void (orbit.minDist
 const nothing = () => {};
 
 /** Puts the design in the middle of what is free, from where it was asked for. Draws only while it moves. */
-function Camera({ of, geometry, room, look, still, stands, spread, near }: { near: Shown | null; of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread> }) {
+function Camera({ of, geometry, room, look, still, stands, spread, near, sees }: { near: Shown | null; /** So many times as far as the design it has to see. */ sees: number; of: string; geometry: PartGeometry | null; room: Room; look: ViewProps["look"]; still: boolean; stands: number; spread: RefObject<Spread> }) {
   const { camera, controls, size, invalidate } = useThree();
   const store = useStore();
   const flight = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; t: number } | null>(null);
@@ -98,17 +103,18 @@ function Camera({ of, geometry, room, look, still, stands, spread, near }: { nea
   const offset = useRef<{ x: number; y: number } | null>(null);
   const stepped = useRef(1);
   const seen = useRef(together()); // how far apart the parts of the design are, as the camera knows it
-  const fits = (left: number, bottom = room.bottom, leastWide = 0.3) => Math.min(Math.max(leastWide, (size.width - left - room.right) / size.width) * (size.width / size.height), Math.max(0.3, (size.height - room.top - bottom) / size.height));
-  const free = fits(room.left, room.bottom, near ? 0.15 : 0.3); // a small piece between two cards should be seen from end to end
+  const fits = (left: number, bottom = room.bottom, leastWide = 0.3, right = room.right) => Math.min(Math.max(leastWide, (size.width - left - right) / size.width) * (size.width / size.height), Math.max(room.usual ? 0.15 : 0.3, (size.height - room.top - bottom) / size.height));
+  const free = fits(room.left, room.bottom, near || room.usual ? 0.15 : 0.3); // a small piece between two cards should be seen from end to end, and so should a trial
   const least = 0.6 * (near ? near.surface.radius : geometry ? Math.max(sizeOf(geometry.box).length() / 2, 8) : 50); // as near as a hand may go
   // The lines of the sizes stand around the design, and a card that is open for a moment takes room beside it. So one takes a step back, and the same step forward again.
-  const back = stands * (room.briefly || room.sheet ? fits(room.left - (room.briefly ?? 0), room.bottom - (room.sheet ?? 0)) / fits(room.left) : 1);
+  const { left, right, bottom, briefly = 0, sheet = 0 } = room.usual ?? room;
+  const back = stands * (briefly || sheet || room.usual ? fits(left - briefly, bottom - sheet, 0.3, right) / (room.usual ? free : fits(left)) : 1);
 
   useEffect(() => {
-    const [near, far] = depthOf(geometry ? sizeOf(geometry.box).length() / 2 : 0);
+    const [near, far] = depthOf(geometry ? (sizeOf(geometry.box).length() / 2) * sees : 0);
     Object.assign(camera, { near, far }).updateProjectionMatrix();
     invalidate();
-  }, [camera, geometry, invalidate]);
+  }, [camera, geometry, sees, invalidate]);
 
   useEffect(() => {
     const eye = camera as PerspectiveCamera;
@@ -295,17 +301,22 @@ const under = (grid: Mesh | null) => {
 };
 
 /** Its shadow, made from the whole design, and again for each shape that a slider gives it. Not with each word of the chat: a new design may be rising just then. */
-const Shade = memo(function Shade({ dark, faint, colour, reach, moves }: { of: PartGeometry; dark: boolean; faint: boolean; colour: string; reach: number; moves: boolean }) {
-  return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
+const Shade = memo(function Shade({ dark, faint, colour, reach, ground, moves }: { of: PartGeometry; dark: boolean; faint: boolean; colour: string; reach: number; ground: number; moves: boolean }) {
+  return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
   const scene = useScene(dark);
   const sides = own ? sizeOf(own.box) : null;
   const reach = sides ? Math.max(sides.length() / 2, 8) : 50;
+  // A trial may need more ground than the design stands on.
+  const sees = trial ? Math.max(1, trial.sight.far) : 1;
+  const wide = reach * sees;
+  const cell = trial && reach > 250 ? 50 : 10; // from so far away finer lines are none, and one would not see a machine drive
+  const ground = Math.max(reach * 5, trial ? 2.2 * (wide + trial.sight.shift.length()) : 0); // its shadow has to stay around the middle: ContactShadows blurs it only there
   const spread = useRef(together());
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
@@ -326,21 +337,22 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
               )}
               {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
+              {trial?.trial ? <Things key={trial.trial.id} run={trial} trial={trial.trial} /> : null}
               {balance ? <Balance at={balance} ground={geometry.box.min.z} reach={reach} colour={scene.measure} /> : null}
               {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
             </group>
           </group>
         ) : null}
-        {dark ? <Pool key={scene.pool} colour={scene.pool} reach={reach} /> : null}
+        {dark ? <Pool key={scene.pool} colour={scene.pool} reach={wide} /> : null}
         {/* Beside a tested piece its lines would only be in the way. It grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
-        <Grid ref={under} visible={stress === null} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={10} cellThickness={0.8} cellColor={scene.cell} sectionSize={50} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, reach * 9)} fadeStrength={1.5} infiniteGrid />
-        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} faint={stress !== null} reach={reach} moves={parts !== null || moved !== null} /> : null}
+        <Grid ref={under} visible={stress === null} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={cell} cellThickness={0.8} cellColor={scene.cell} sectionSize={cell * 5} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, trial ? wide * 16 : reach * 9)} fadeStrength={1.5} infiniteGrid />
+        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} faint={stress !== null} reach={reach} ground={ground} moves={parts !== null || moved !== null} /> : null}
         {children}
         <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />
         <SeesAll />
         <Turned onTurned={onTurned} />
-        <OrbitControls makeDefault enabled={!choosing} enableDamping={false} maxDistance={reach * 14} />
-        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} near={stress} />
+        <OrbitControls makeDefault enabled={!choosing} enableDamping={false} maxDistance={wide * 14} />
+        <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} near={stress} sees={sees} />
       </Canvas>
     </Held>
   );

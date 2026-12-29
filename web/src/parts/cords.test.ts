@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from "three";
+import { Matrix3, Matrix4, Vector3, type BufferAttribute } from "three";
 import { partGeometry } from "../viewer/geometry";
 import { followAll, nearestSpans, placesOf, spansOf, type Cord } from "./cords";
 import { eachOf } from "./each";
@@ -29,9 +29,15 @@ test("on the screen only the cord's own corners move", () => {
   const before = [...whole.surface.getAttribute("position").array];
   const each = eachOf(whole);
   followAll(PARTS, each, [0, 10, 0]);
-  const its = each[2]!.surface.getAttribute("position");
+  const its = each[2]!.surface.getAttribute("position") as BufferAttribute;
   expect([0, 1, 2].map((corner) => Math.round(its.getZ(corner)))).toEqual([10, 10, 0]);
   expect(each[2]!.own.max.z).toBeCloseTo(10);
+  const [place, normal, facing] = [new Vector3(20, 0, 0), new Vector3().fromBufferAttribute(whole.surface.getAttribute("normal"), 6), new Vector3().fromBufferAttribute(each[2]!.surface.getAttribute("normal"), 0)];
+  const ways = spansOf(cord, placesOf(PARTS, [0, 10, 0]));
+  expect(facing.distanceTo(normal.applyNormalMatrix(new Matrix3().getNormalMatrix(ways[nearestSpans(cord, place.toArray(), 0, 1)[0]!]!)))).toBeLessThan(1e-5);
+  const sent = its.version;
+  followAll(PARTS, each, [0, 10, 0]);
+  expect(its.version).toBe(sent); // nothing has moved it, so nothing is sent to the graphics card again
   followAll(PARTS, each, [0, 0, 0]);
   expect(Math.round(its.getZ(0))).toBe(0);
   expect([...whole.surface.getAttribute("position").array]).toEqual(before);

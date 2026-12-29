@@ -10,10 +10,12 @@ import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { StressCard, useStress } from "../stress";
+import { TimeLine, TrialsCard, useTrials } from "../trials";
 import { useTryIt } from "../tryit";
 import { useWeight, WeightCard } from "../weight";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
+import { FindOut } from "./FindOut";
 import { View, type From, type Room } from "./View";
 
 export interface StageProps {
@@ -64,54 +66,72 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   };
   const spot = useAreaSelection({ built: seen, version, area, onSelectArea: onArea, surface, facings, canvas });
   useEscape(() => setCut(null), cut !== null);
-  // On a phone the words of the bar may stand in a second row. The design stands above that as well.
+  // With little room the words of the bar stand in a second row. The design stands above that as well.
   const phone = given.held === "below";
   const [bar, barRef] = useTall();
-  const second = phone ? Math.max(0, bar - size("--tool") - 2 * size("--x4")) : 0;
-  const free = second ? { ...given, bottom: given.bottom + second, sheet: (given.sheet ?? 0) + second } : given;
+  const second = Math.max(0, bar - size("--tool") - 2 * size("--x4"));
+  const free = second ? { ...given, bottom: given.bottom + second, ...(phone ? { sheet: (given.sheet ?? 0) + second } : {}) } : given;
   const beside = roomBeside(free, window.innerWidth, true);
   const parts = useParts(built, beside.narrow);
   const steps = useSteps(built, parts, rests);
   const weight = useWeight(built, parts, rests);
   const stress = useStress(built, parts, rests);
+  const trials = useTrials(built, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
     weight?.show(false);
     stress?.show(false);
+    trials?.show(false);
     steps?.show(open);
   };
   const weigh = (open: boolean) => {
     parts?.close();
     stress?.show(false);
+    trials?.show(false);
     weight?.show(open);
   };
   const test = (open: boolean) => {
     parts?.close();
     setCut(null);
     weight?.show(false);
+    trials?.show(false);
     stress?.show(open);
+  };
+  const tryOut = (open: boolean) => {
+    parts?.close();
+    setCut(null);
+    weight?.show(false);
+    stress?.show(false);
+    trials?.show(open);
+    setUnfolded(false);
   };
   const [picking, setPicking] = useState(false);
   const aside = roomToPick(picking, window.innerWidth);
-  const withParts = parts && !parts.folded ? beside.room : free;
-  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
-  const trying = useTryIt(built, { seen, room: { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, known: weight?.known, rests: !onAsk, onAsk });
+  // Its sliders rest while a trial is there, so the card with the parts folds away. Whoever wants to hide one unfolds it.
+  const [unfolded, setUnfolded] = useState(false);
+  const tries = trials?.open === true && trials.trial !== null;
+  const inCard = parts && tries ? { ...parts, folded: !unfolded, fold: (folded: boolean) => setUnfolded(!folded) } : parts;
+  const usual = parts && !parts.folded ? beside.room : free;
+  const withParts = inCard && !inCard.folded ? beside.room : free;
+  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open || trials?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
+  const trying = useTryIt(built, { seen, room: { ...around, usual: tries ? usual : undefined, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, known: weight?.known, rests: !onAsk, onAsk });
   const { room } = trying;
+  const playing = trials && trials.parts !== parts && !steps?.open ? trials.run : null; // also while the design goes back to where it stood
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={(playing ? trials?.parts : steps?.parts) ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown} trial={playing}>
         {spot.probe}
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : null}
-      {steps?.open ? null : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : trials?.open ? <TrialsCard trials={trials} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => tryOut(false)} /> : null}
+      {steps?.open ? null : inCard && !beside.none ? <PartsCard parts={inCard} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} plays={tries || playing !== null} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
           <div className="foot-row" data-doing={cut !== null || spot.selecting || undefined}>
             <div className="tools">
-            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : cut ? (
+            {steps?.open ? <StepLine walk={steps.walk} onDone={() => putTogether(false)} /> : tries && trials.trial ? <TimeLine barRef={barRef} run={trials.run} trial={trials.trial} ready={trials.ready} onDone={() => tryOut(false)} /> : cut ? (
               <div className="card bar" role="group" aria-label="Cut through">
                 {CUTS.map(([axis, says]) => (
                   <button key={axis} type="button" className="text-button" aria-pressed={cut.axis === axis} data-hint={cut.axis === axis ? "Press again for the other half" : undefined} onClick={() => setCut(cut.axis === axis ? { ...cut, turned: !cut.turned } : { ...cut, axis })}>
@@ -127,7 +147,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
                 <button type="button" className="done" onClick={spot.toggle}>Done</button>
               </div>
             ) : trying.open ? trying.card : (
-              <div ref={phone ? barRef : undefined} className="card bar" role="toolbar" aria-label="Look at the design">
+              <div ref={barRef} className="card bar" role="toolbar" aria-label="Look at the design">
                 <Pop className="icon-button" listClass="views" label="View" more="See it from the front, the side or the top" button={<Icon name="view" />}>
                   {(close) => VIEWS.map(([from, says]) => (
                     <button key={from} type="button" aria-pressed={look.from === from} onClick={() => { close(); lookFrom(from); }}><b>{says}</b></button>
@@ -137,8 +157,13 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
-                {weight ? <button type="button" className="text-button with-sign" aria-pressed={weight.open} data-hint="What it weighs" data-more="And where it balances, also while you move it" onClick={() => weigh(!weight.open)}><Icon name="weight" /> Weight</button> : null}
-                {stress ? <button type="button" className="text-button with-sign" aria-pressed={stress.open} data-hint="What a part carries" data-more="How far it bends under a load, and when it gives way" onClick={() => test(!stress.open)}><Icon name="stress" /> Stress</button> : null}
+                {weight && stress && trials ? (
+                  <FindOut opener={trials.opener} all={[
+                    { name: "Weight", says: "And where it balances", icon: "weight", open: weight.open, onOpen: () => weigh(!weight.open) },
+                    { name: "Stress", says: "What a part carries", icon: "stress", open: stress.open, onOpen: () => test(!stress.open) },
+                    { name: "Try it", says: "How it moves, and what happens", icon: "play", open: trials.open, onOpen: () => tryOut(!trials.open) },
+                  ]} />
+                ) : null}
                 {trying.button}
                 {more}
               </div>

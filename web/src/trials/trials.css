@@ -1,0 +1,50 @@
+/* What came of a trial. The card around it is that of the steps, and the line of time is theirs, too. */
+.trials > .all-trials { display: grid; align-content: start; gap: var(--x8); min-height: 0; padding: 0 var(--x8) calc(var(--tool) + 4 * var(--x8)); overflow-y: auto; scrollbar-width: thin; font-size: var(--text-small); line-height: 1.45; } /* so that the last line can be drawn up over the bar, where that lies on the card */
+.trials .all-trials > ul { display: grid; gap: var(--x2); }
+.trials .older { padding: 0 var(--x8); }
+.trials :is(.soft, h3) { color: var(--soft); }
+.trials h3 { margin-bottom: var(--x4); font-size: var(--text-small); font-weight: 400; }
+.trials .its-title { display: grid; gap: var(--x2); width: 100%; padding: var(--x8); border-radius: var(--r-tile); text-align: left; overflow-wrap: anywhere; }
+.trials .its-title:hover { background: var(--over); }
+.trials .its-title[aria-expanded="true"] { background: var(--on); }
+.trials .its-title > b { font-size: var(--text); font-weight: 500; line-height: 1.4; }
+.trials .its-title > span { display: flex; align-items: center; gap: var(--x6); }
+.trials [data-verdict="works"] > .icon { color: var(--olive); }
+.trials :is([data-verdict="fails"], .late) { color: var(--red); }
+.trials .opened { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--x12); padding: var(--x8) var(--x8) var(--x16); overflow-wrap: anywhere; }
+.trials .opened > :not(button) { width: 100%; }
+.trials .why { font-weight: 500; }
+.trials :is(.notes, .things) { display: grid; gap: var(--x4); }
+
+.trials .moments { margin: 0 calc(-1 * var(--x8)); }
+.trials .moments button { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); align-items: baseline; width: 100%; min-height: var(--press-small); padding: var(--x4) var(--x8); border-radius: var(--r); text-align: left; }
+.trials .moments button:hover:enabled { background: var(--over); }
+.trials .moments span { color: var(--soft); font-variant-numeric: tabular-nums; }
+
+.trials .drives { display: grid; gap: var(--x8); font-variant-numeric: tabular-nums; }
+.trials .drives > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--x8); }
+.trials .drives b { font-weight: 500; }
+.trials .drives i { position: relative; flex: 0 0 100%; height: var(--x4); margin-top: var(--x4); border-radius: var(--x2); background: var(--groove); }
+.trials .drives i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(100% * var(--share)); min-width: var(--x2); border-radius: var(--x2); background: var(--olive); }
+.trials .drives i[data-much]::after { background: var(--red); }
+.trials .late { display: flex; flex: 0 0 100%; align-items: center; gap: var(--x6); margin-top: var(--x4); }
+
+.trials .things > li { display: flex; align-items: baseline; gap: var(--x8); }
+.trials .things i { flex: none; align-self: center; width: var(--x12); height: var(--x12); border-radius: 50%; }
+
+/* The time is written anew with each picture, so nothing may glide after it. */
+.time-line .slide :is(i, em), .time-line .slide::after { transition: none; }
+.time-count { color: var(--soft); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.time-count > b { display: inline-block; min-width: 2.5em; color: var(--ink); font-weight: 500; text-align: right; }
+.speeds { display: flex; margin-left: var(--x4); }
+.speeds > .text-button { justify-content: center; min-width: var(--tool); padding: 0 var(--x6); font-size: var(--text-small); }
+/* between two cards, or on a phone: the line in one row, and what one presses in the next. The card has a cross, close by */
+@container (max-width: 460px) {
+  .foot .time-line { flex-wrap: wrap; justify-content: center; width: min(26em, 100%); height: auto; padding-block: var(--x4); }
+  .time-line > .slide { flex: 1 0 calc(100% - 2 * var(--x8)); order: -1; }
+  .time-line > .time-count { flex: 1; text-align: center; }
+  .time-line > .done { display: none; }
+}
+
+/* Meanwhile the trial moves the joints, and the sliders rest. */
+.parts[data-plays] > :is(.pull, .bend) { opacity: 0.5; }

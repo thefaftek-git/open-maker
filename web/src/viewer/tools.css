@@ -9,6 +9,21 @@
 /* how deep a cut is, beside its arrow; and the way back */
 :is(.size-mark.cut-mark, :root[data-look="dark"] .size-mark.cut-mark) { padding: 0 9px; border-radius: 7px; background: var(--ink); color: var(--paper); font-weight: 500; line-height: 26px; }
 .tools { position: relative; }
+/* with four words the bar needs more room before it can show their signs, too */
+@container (max-width: 560px) { .bar:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) .with-sign > .icon { display: none; } }
+/* between two cards, or on a phone: the signs in one row, and the words in the next */
+@container (max-width: 460px) {
+  .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign) { flex-wrap: wrap; justify-content: center; height: auto; min-height: calc(var(--tool) + 2 * var(--x4)); padding-block: var(--x4); }
+  .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign)::before { content: ""; order: 1; flex-basis: 100%; }
+  .foot [role="toolbar"] > .with-sign { order: 2; }
+  .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) .text-button.with-sign { padding-inline: var(--x6); } /* four words in one row */
+}
+@container (max-width: 300px) { .foot [role="toolbar"]:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) .text-button.with-sign { padding-inline: var(--x4); font-size: var(--text-small); } }
+/* "Find out": its list stands over its own word */
+.finds { position: relative; display: flex; }
+.finds[data-on] > .text-button { background: var(--on); }
+.findings { bottom: calc(100% + var(--x8)); left: 50%; width: max-content; max-width: calc(1.2 * var(--menu)); translate: -50% 0; }
+.foot .findings { transform-origin: 50% 100%; }
 .tools > .reset { position: absolute; bottom: 0; left: calc(100% + 10px); padding: 0 13px; font-weight: 500; }
 @container (max-width: 620px) { .tools > .reset { bottom: calc(100% + 8px); left: 50%; translate: -50% 0; } }
 .reset:hover { background: var(--tile-over); }
