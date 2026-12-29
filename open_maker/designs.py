@@ -16,6 +16,7 @@
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
         1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
         1/materials.json     what it is made of, once an AI has said it (made/kept.py)
+        1/tests.json         stress tests of its parts, with a test-1.bin for each (strength/kept.py)
         files/               what you brought along (brought.py)
 
 Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a

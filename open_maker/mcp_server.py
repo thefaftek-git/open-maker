@@ -98,10 +98,11 @@ TITLES = {
     "steps": "Say how it is put together",
     "materials": "Say what it is made of",
     "cut_list": "Read what has to be cut",
+    "stress_test": "Test whether a part stands a load",
     "open_window": "Open it in Open Maker",
 }
 # What was there before is gone after these. `draw` and `resize` only ever add a version, and every one before it stays.
-REPLACES = ("filaments", "in_use", "steps", "materials")
+REPLACES = ("filaments", "in_use", "steps", "materials", "stress_test")
 
 
 def _tools() -> list[dict[str, Any]]:
@@ -129,6 +130,7 @@ def _tools() -> list[dict[str, Any]]:
         taken_over("steps", design, ["design"]),
         taken_over("materials", design, ["design"]),
         taken_over("cut_list", design, ["design"]),
+        taken_over("stress_test", design, ["design"]),
         _tool("open_window", "Show the design to the person, in Open Maker's app or in their browser. Use it once, when you have finished. The answer says where it is: tell them that. Later versions show there by themselves.", design, ["design"], reads=False),
     ]
 
