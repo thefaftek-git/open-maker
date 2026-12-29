@@ -83,7 +83,7 @@ def test_each_tool_says_what_it_does_to_a_design() -> None:
 
     hints = {tool["name"]: tool["annotations"] for tool in TOOLS}
     assert all(tool["title"] and tool["title"] == hints[tool["name"]]["title"] and len(tool["name"]) <= 64 for tool in TOOLS)
-    assert {name for name, hint in hints.items() if hint["readOnlyHint"]} == {"how_to_draw", "list_designs", "read_design", "look", "check", "read_plugin"}
+    assert {name for name, hint in hints.items() if hint["readOnlyHint"]} == {"how_to_draw", "list_designs", "read_design", "look", "check", "read_plugin", "cut_list"}
     assert {name for name, hint in hints.items() if hint["destructiveHint"]} == {"filaments", "in_use", "steps", "materials"}  # what was there before is gone
 
 
