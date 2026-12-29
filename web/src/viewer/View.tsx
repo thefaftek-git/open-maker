@@ -1,3 +1,4 @@
+import { long, useUnits } from "../lib/units";
 import { ContactShadows, Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
@@ -6,7 +7,6 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { AreaSelection, BuiltRevision, Rough } from "../api/types";
 import { lit } from "../filaments/lit";
 import { useMaterial, type Paint } from "../filaments/look";
-import { number } from "../lib/words";
 import { SHADE } from "../atwork/arrival";
 import { AtWork } from "../atwork/AtWork";
 import { asItStands, follow, Several, together, type Parts, type ShapeProps, type Spread } from "../parts";
@@ -250,14 +250,15 @@ function Shape({ geometry, surface, colour, cut, dimmed, dark }: ShapeProps) {
 }
 
 function SizeLines({ geometry, colour }: { geometry: PartGeometry; colour: string }) {
+  useUnits();
   const { min, max } = geometry.box;
   const gap = Math.max(max.x - min.x, max.y - min.y) * 0.1 + 3;
   const front = min.y - gap;
   const right = max.x + gap;
   const lines: { from: [number, number, number]; to: [number, number, number]; says: string }[] = [
-    { from: [min.x, front, min.z], to: [max.x, front, min.z], says: number(Number((max.x - min.x).toFixed(1))) },
-    { from: [right, min.y, min.z], to: [right, max.y, min.z], says: number(Number((max.y - min.y).toFixed(1))) },
-    { from: [min.x - gap, front, min.z], to: [min.x - gap, front, max.z], says: number(Number((max.z - min.z).toFixed(1))) },
+    { from: [min.x, front, min.z], to: [max.x, front, min.z], says: long(max.x - min.x) },
+    { from: [right, min.y, min.z], to: [right, max.y, min.z], says: long(max.y - min.y) },
+    { from: [min.x - gap, front, min.z], to: [min.x - gap, front, max.z], says: long(max.z - min.z) },
   ];
   return (
     <>
@@ -265,7 +266,7 @@ function SizeLines({ geometry, colour }: { geometry: PartGeometry; colour: strin
         <group key={from.join()}>
           <Line points={[from, to]} color={colour} lineWidth={1.2} transparent opacity={0.6} />
           <Html position={[(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2]} center zIndexRange={[3, 0]} className="size-mark">
-            {says} mm
+            {says}
           </Html>
         </group>
       ))}

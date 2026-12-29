@@ -119,6 +119,7 @@ Some things that came out of it:
 | [Go through what could hurt somebody](docs/safety.md) | ✅ | ✅, a first look and no approval |
 | Open a CAD file and change it | ✅ | ✅, [holes, lengths, flat sides and thickness of parts out of a STEP file](docs/reshaping.md) |
 | Files to cut flat parts, and a cut list | ✅ | ✅, for parts out of a STEP file |
+| Inches and pounds | ✅ | ✅, [for what the page shows](docs/units.md) |
 | Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
 | Share it with a link | ✅ | As [one page to send](docs/sharing.md), which opens in any browser. A link, later |
 | Which AI | Claude | Claude Code, Codex, Cursor, OpenCode, or your own Anthropic API key |

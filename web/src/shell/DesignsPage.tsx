@@ -1,3 +1,4 @@
+import { useUnits } from "../lib/units";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { api } from "../api/client";
 import type { AllDesigns, Root } from "../api/types";
@@ -67,6 +68,7 @@ interface DesignsPageProps {
  * one is. The folders are real ones, made here or in Finder.
  */
 export function DesignsPage({ designs, folders, deleted, wrong, open, does, onAll, onBack, onNew, onGone, onClose }: DesignsPageProps) {
+  useUnits();
   const { roots, here, go, back, forth, inside } = folders;
   const hosted = useHosted();
   const [told, setTold] = useState({ says: "", bad: false });

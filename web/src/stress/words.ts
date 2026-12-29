@@ -1,3 +1,4 @@
+import { long, units } from "../lib/units";
 import type { IconName } from "../components/Icon";
 import { twoDigits } from "./bend";
 import type { Test } from "./said";
@@ -32,6 +33,6 @@ export function takes({ times, bows_times }: Pick<Test, "times" | "bows_times">)
 
 export const saysMpa = (mpa: number) => `${mpa >= 1000 ? Math.round(mpa) : Number(mpa.toPrecision(3))} MPa`;
 
-export const saysMoves = (mm: number) => (mm === 0 ? "Not at all" : mm < 0.001 ? "Less than 0.001 mm" : `${mm >= 10 ? Math.round(mm) : twoDigits(mm)} mm`);
+export const saysMoves = (mm: number) => (mm === 0 ? "Not at all" : mm < 0.001 ? `Less than ${long(0.001, 3)}` : units() === "in" ? long(mm, 2) : `${mm >= 10 ? Math.round(mm) : twoDigits(mm)} mm`);
 
 export const saysNewtons = (newtons: number) => `${newtons >= 100 ? Math.round(newtons) : Number(newtons.toPrecision(3))} N`;

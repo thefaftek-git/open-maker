@@ -1,8 +1,8 @@
+import { long, useUnits } from "../lib/units";
 import { Html, Line } from "@react-three/drei";
 import { useFrame, useStore, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BackSide, Color, DoubleSide, SRGBColorSpace, Vector3, type Group, type Mesh, type PerspectiveCamera, type Plane } from "three";
-import { number } from "../lib/words";
 import { along, deepOf, frameOf, movedTo, type CutThrough } from "./cutting";
 import type { PartGeometry } from "./geometry";
 import { pressedAt, screenOf } from "./pick";
@@ -46,6 +46,7 @@ export function CutAway({ geometry, plane, colour, several }: { geometry: PartGe
 
 /** An arrow that moves the cut, with how deep it is, and a frame that shows where. A press on the design puts the cut there. */
 export function CutHandle({ geometry, cut, surface, onCut }: { geometry: PartGeometry; cut: CutThrough; surface: RefObject<Mesh | null>; onCut: (cut: CutThrough) => void }) {
+  useUnits();
   const colour = useTint("--cobalt");
   const place = useRef<Group>(null);
   const [held, setHeld] = useState(false);
@@ -142,7 +143,7 @@ export function CutHandle({ geometry, cut, surface, onCut }: { geometry: PartGeo
           </mesh>
         </group>
         <Html center zIndexRange={[3, 0]} className="size-mark cut-mark" style={{ translate: "0 -34px" }}>
-          <span data-held={held || undefined}>{number(Number(deepOf(cut, box).toFixed(1)))} mm</span>
+          <span data-held={held || undefined}>{long(deepOf(cut, box))}</span>
         </Html>
       </group>
     </>

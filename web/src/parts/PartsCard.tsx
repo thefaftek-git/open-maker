@@ -1,3 +1,4 @@
+import { long, useUnits } from "../lib/units";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CheckRow } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
@@ -29,6 +30,7 @@ const seen = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: "neares
 
 /** Which parts there are, and what one can do with them. It stands beside the design, and folds away to one word. */
 export function PartsCard({ parts, left, below, unsaved, rests, plays, colour, colouring, onPicking = nothing }: PartsCardProps) {
+  useUnits();
   const [painting, setPainting] = useState<string | null>(null);
   const { list, about, fresh, hidden, lit, apart, open, bent, joints } = parts;
   const style = { left } as CSSProperties;
@@ -83,7 +85,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, plays, colour, c
           {joints.map(({ at, bends }) => (
             <label key={at} className="joint">
               <span>{bends.label}</span>
-              <b>{bends.slides ? `${Number(bent[at]!.toFixed(1))} mm` : `${Math.round(bent[at]!)}°`}</b>
+              <b>{bends.slides ? long(bent[at]!) : `${Math.round(bent[at]!)}°`}</b>
               <span className="slide" style={{ "--at": (bent[at]! - bends.from) / (bends.to - bends.from) } as CSSProperties}>
                 <i />
                 <input type="range" min={bends.from} max={bends.to} step={bends.slides && bends.to - bends.from < 200 ? 0.5 : 1} value={bent[at]} aria-label={bends.label} aria-valuetext={bends.slides ? `${Number(bent[at]!.toFixed(1))} millimetres` : `${Math.round(bent[at]!)} degrees`} disabled={rests || plays} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />

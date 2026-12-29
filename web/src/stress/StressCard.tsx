@@ -1,3 +1,4 @@
+import { useUnits } from "../lib/units";
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { Icon, IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
@@ -25,6 +26,7 @@ const LISTED = 6;
 
 /** At the right of the design: the tests that an AI has set up, and what came of the one that is open. */
 export function StressCard({ stress, version, right, rests, onAsk, onClose }: StressCardProps) {
+  useUnits();
   useEscape(onClose);
   const { said, trouble, test, choose } = stress;
   const id = useId();

@@ -1,3 +1,4 @@
+import { long } from "../lib/units";
 import { useMemo } from "react";
 import { useDark } from "../start/look";
 import { isHex, reach } from "../themes/oklch";
@@ -37,7 +38,7 @@ export const wayOf = ({ from, through, to }: Wire): Place[] | null => (from.at &
 export const endsOf = ({ from, to }: Wire): Place[] => [from.at, to.at].filter((at) => at !== null) as Place[];
 
 /** “380 mm”: what to cut, rounded up to a whole centimetre. */
-export const saysLong = (mm: number) => `${Math.ceil(Math.round(mm) / 10) * 10} mm`;
+export const saysLong = (mm: number) => long(Math.ceil(Math.round(mm) / 10) * 10, 0);
 
 /** What one buys: rounded up to a tenth of a metre. The server says the same (`open_maker/steps/wires.py`). */
 const metres = (mm: number) => Math.ceil(Math.round(mm) / 100) / 10;

@@ -1,7 +1,10 @@
+import { longs } from "./units";
+
 /** 60, 2.4, 95.13 */
 export const number = (value: number) => String(Number(value.toFixed(2)));
 
-export const measures = (sides: readonly number[]) => sides.map((side) => String(Number(side.toFixed(1)))).join(" × ") + " mm";
+/** "60 × 40 × 2.4 mm", or in inches if the person reads those (`lib/units.ts`). Whoever shows it calls `useUnits`. */
+export const measures = (sides: readonly number[]) => longs(sides);
 
 /** "just now", "3 hours ago", "22 December" */
 export function ago(when: string, now = Date.now()): string {

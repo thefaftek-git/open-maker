@@ -1,3 +1,4 @@
+import { setUnits, useUnits } from "../lib/units";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { CheckRow, Version } from "../api/types";
 import { measures, unitOf } from "../lib/words";
@@ -28,6 +29,7 @@ interface AdjustProps {
 
 /** What one sets by hand. */
 export function Adjust({ version, rests, saving, unsaved, colour, checks, checking, onChecking, onCheck, onFix, onProgram, onFold }: AdjustProps) {
+  const inches = useUnits() === "in";
   const held = useSizes(version);
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
@@ -53,7 +55,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         </div>
         {version.ours ? null : <p className="hint">This design’s program was not written in this Open Maker, so it isn’t run here. You can look at the design and save its files.</p>}
         {colour}
-        <p className="whole blue">{measures(held.size_mm)}</p>
+        <p className="whole blue"><button type="button" data-hint={inches ? "Show lengths and weights in millimetres and grams" : "Show lengths and weights in inches and pounds"} onClick={() => setUnits(inches ? "mm" : "in")}>{measures(held.size_mm)}</button></p>
         <div className="at-foot">
           <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>{machine ? "Does it collide?" : "Will it print?"}</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>

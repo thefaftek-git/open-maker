@@ -38,6 +38,8 @@
 @keyframes lights-up { 0% { opacity: 0; } 15%, 55% { opacity: 0.17; } 100% { opacity: 0; } }
 
 .whole { font-size: var(--text-small); }
+.whole > button { color: inherit; font: inherit; text-align: left; } /* a press on the size changes the measure it is said in */
+.whole > button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .blue { color: var(--blue); }
 .at-foot { display: flex; flex-wrap: wrap; gap: var(--x8); }
 .at-foot > button { flex: 1 1 auto; }

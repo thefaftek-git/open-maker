@@ -1,3 +1,4 @@
+import { heavy } from "../lib/units";
 import { Vector3 } from "three";
 import { posesOf, type PartOfDesign } from "../parts/pose";
 import type { Weights } from "./said";
@@ -27,4 +28,4 @@ export function balanceOf(parts: PartOfDesign[], weights: Weights, bent: readonl
 }
 
 /** "840 g", "41.3 kg" */
-export const saysGrams = (grams: number): string => (grams < 1000 ? `${Math.round(grams)} g` : `${(grams / 1000).toFixed(grams < 10_000 ? 2 : 1)} kg`);
+export const saysGrams = (grams: number): string => heavy(grams);

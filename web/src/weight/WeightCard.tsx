@@ -1,3 +1,4 @@
+import { inUnits, unit, useUnits } from "../lib/units";
 import type { CSSProperties } from "react";
 import { IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
@@ -21,6 +22,7 @@ const LISTED = 12;
 
 /** At the right of the design: what it weighs, where it balances while its joints are moved, and of what nobody knows the weight. */
 export function WeightCard({ weight, parts, version, right, rests, onAsk, onClose }: WeightCardProps) {
+  useUnits();
   useEscape(onClose);
   const { weights, trouble, balance } = weight;
   return (
@@ -32,7 +34,7 @@ export function WeightCard({ weight, parts, version, right, rests, onAsk, onClos
         ) : (
           <div className="adds-up">
             <p className="total"><b>{saysGrams(gramsOf(weights))}</b>{weights.missing_names ? <span> without what is missing</span> : null}</p>
-            {balance ? <p className="soft" data-hint="From the zero point of the file. It moves when you move the joints">Balances at <span className="at">X {round(balance.x)}, Y {round(balance.y)}, Z {round(balance.z)} mm</span></p> : null}
+            {balance ? <p className="soft" data-hint="From the zero point of the file. It moves when you move the joints">Balances at <span className="at">X {inUnits(balance.x, 0)}, Y {inUnits(balance.y, 0)}, Z {inUnits(balance.z, 0)} {unit()}</span></p> : null}
             {weights.assumed > 0 ? <p className="soft">{saysGrams(weights.assumed)} of it rest on assumed materials or weights.</p> : null}
             {weights.version === version ? null : <p className="soft">Said for version {weights.version}. What is new since then may be missing.</p>}
             {weights.missing_names ? (
@@ -53,6 +55,7 @@ export function WeightCard({ weight, parts, version, right, rests, onAsk, onClos
 }
 
 function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
+  useUnits();
   const heavy = rows.filter(([, grams]) => grams > 0).sort((one, other) => other[1] - one[1]);
   if (!heavy.length) return null;
   const others = heavy.slice(LISTED).reduce((sum, [, grams]) => sum + grams, 0);
@@ -68,4 +71,3 @@ function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
   );
 }
 
-const round = (side: number) => Math.round(side) + 0;

@@ -1,3 +1,4 @@
+import { useUnits } from "../lib/units";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import type { Wire } from "./said";
@@ -25,6 +26,7 @@ export function Wiring({ walk, wires }: { walk: Walk; wires: Wire[] }) {
 
 /** The pointer or the keyboard on a row lights its wire. A press keeps it lit, for a finger and for whoever wants to turn the design meanwhile. */
 function Rows({ id, walk, wires }: { id: string; walk: Walk; wires: Wire[] }) {
+  useUnits();
   const lit = useWalk(walk, (one) => one.glows, null);
   const [held, setHeld] = useState<number | null>(null);
   const tones = useTones(wires);
