@@ -97,6 +97,7 @@ TITLES = {
     "in_use": "Show it in use",
     "steps": "Say how it is put together",
     "materials": "Say what it is made of",
+    "cut_list": "Read what has to be cut",
     "open_window": "Open it in Open Maker",
 }
 # What was there before is gone after these. `draw` and `resize` only ever add a version, and every one before it stays.
@@ -112,7 +113,7 @@ def _tools() -> list[dict[str, Any]]:
         """As it is in the window, only that here it has to be said which design is meant."""
 
         schema = ours[name]["input_schema"]
-        return _tool(name, ours[name]["description"] + says, {**more, **schema["properties"]}, [*needs, *schema.get("required", [])], reads=name in ("look", "check", "read_plugin"))
+        return _tool(name, ours[name]["description"] + says, {**more, **schema["properties"]}, [*needs, *schema.get("required", [])], reads=name in ("look", "check", "read_plugin", "cut_list"))
 
     return [
         _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. For use before the first drawing in a conversation.", {}, [], reads=True),
@@ -127,6 +128,7 @@ def _tools() -> list[dict[str, Any]]:
         taken_over("in_use", design, ["design"]),
         taken_over("steps", design, ["design"]),
         taken_over("materials", design, ["design"]),
+        taken_over("cut_list", design, ["design"]),
         _tool("open_window", "Show the design to the person, in Open Maker's app or in their browser. Use it once, when you have finished. The answer says where it is: tell them that. Later versions show there by themselves.", design, ["design"], reads=False),
     ]
 

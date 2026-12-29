@@ -36,6 +36,7 @@ from .engine.native import Native
 from .filaments.ours import dress
 from .filaments.shelf import CARD, Filaments
 from .folder import WHICH, Folder, shown, usual
+from .made import cut
 from .made import page as made
 from .moving import Moving
 from .ours import OurDesigns
@@ -636,7 +637,7 @@ class Handler(BaseHTTPRequestHandler):
             name = files.file_name(design.title, version.number, found[3])
             colours = {"Open_Maker_Parts": quote(json.dumps(whose))} if whose else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **colours, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
-        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path) or made.answer(maker.designs, path):
+        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path) or made.answer(maker.designs, path) or cut.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":
             raise MakerError(404, "not_found", "Open Maker has no such address.")

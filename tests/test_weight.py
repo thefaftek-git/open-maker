@@ -119,3 +119,43 @@ def test_the_ai_says_it_the_page_shows_it_and_a_later_version_keeps_it(maker: Ma
 
 def test_the_tool_takes_no_more_than_it_says() -> None:
     assert set(tool.TOOL["input_schema"]["properties"]["made_of"]["items"]["properties"]) == {"parts", "material", "g_cm3", "grams", "together", "how", "sure", "from"}
+
+
+# Files to cut
+
+
+def test_what_is_cut_goes_by_what_was_said_and_a_shape_is_looked_at_once(maker: Maker, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    from open_maker.engine.cutting import Shape
+    from open_maker.made import cut
+
+    at = [[1.0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
+    whole = np.concatenate([np.asarray(box_of((20 * side, 0, 0), (20 * side + 10, 10, 10))) for side in range(3)])
+    runs = tuple({"file": "a.step", "place": place, "part": number, "name": name, "triangles": 12, "colour": "", "at": at} for place, (number, name) in enumerate(((1, "Plate"), (1, "Plate"), (2, "Motor"))))
+    parts = (Part("Frame", whole, real=runs),)
+    rows: list = [{"parts": ["Plate"], "material": "6061", "how": "sheet"}, {"parts": ["Motor"], "grams": 540, "how": "bought"}]
+    monkeypatch.setattr(cut, "weighed", lambda *_: weighed(parts, rows))
+    file = tmp_path / "real"
+    file.write_bytes(b"x")
+    monkeypatch.setattr(cut, "files_of", lambda _: lambda _name: file)
+    asked: list = []
+    monkeypatch.setattr(cut.cutting, "shapes_of", lambda _files, some: asked.append(some) or {part: Shape(why="stuck" if len(asked) == 1 else "bodies", many=2) for part in some})
+    design = kept_in(maker, crane())
+    version = maker.designs.version(design, 1)
+    pieces, shapes, said_it = cut.to_cut(maker.designs, design, version)
+    assert [(one.name, one.group, one.copies, one.material, one.how) for one in pieces] == [("Plate", "Frame", 2, "6061", "sheet"), ("Motor", "Frame", 1, "", "bought")]
+    assert said_it and list(shapes) == [("a.step", 1)]  # nobody cuts a motor
+    for _ in range(2):
+        text = cut.use(maker.designs, design, version)
+    assert asked == [[("a.step", 1)]] * 2  # once more after it got stuck, and then never again
+    assert "2 x Plate" in text and "2 separate bodies" in text and "bought: 1 x Motor" in text
+    kind, body, head = cut.answer(maker.designs, f"/api/designs/{design.id}/1/cut.zip") or ("", b"", {})
+    assert kind == "application/zip" and body.startswith(b"PK") and "zip" in head["Content_Disposition"]
+    file.write_bytes(b"another one")
+    cut.to_cut(maker.designs, design, version)
+    assert len(asked) == 3
+
+
+def test_a_design_that_one_prints_has_nothing_to_cut(maker: Maker) -> None:
+    turn = Turn(maker.engine, maker.designs, kept_in(maker, crane()), maker.plugins, "Cut it")
+    found = turn.use("cut_list", {})
+    assert found.failed and "STEP" in found.text

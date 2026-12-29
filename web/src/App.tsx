@@ -18,7 +18,7 @@ import { hasAddresses, inTheAddress } from "./lib/address";
 import { useMe } from "./lib/me";
 import { Pop } from "./components/Pop";
 import { Printed } from "./components/Printed";
-import { saveFile, SaveStep, saveStep } from "./components/SaveStep";
+import { SaveCut, saveFile, SaveStep, saveStep } from "./components/SaveStep";
 import { Program } from "./components/Program";
 import { Sheet } from "./components/Sheet";
 import { Start } from "./components/Start";
@@ -353,7 +353,7 @@ export function App() {
         <Pop className="text-button" listClass="save-menu" label="Download" hint="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
           {(close) => {
             const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
-            if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)}>{step}</SaveParts>;
+            if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)} cut={<SaveCut onSave={maker.save} onTrouble={maker.tell} onDone={close} />}>{step}</SaveParts>;
             return (
               <>
                 {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}

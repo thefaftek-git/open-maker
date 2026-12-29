@@ -8,6 +8,7 @@ A STEP file knows shapes and names, and no materials. An AI says them with one t
 * ``weigh``  volumes, grams and the point where it balances, also while its joints move
 * ``tool``   what the AI gets for it
 * ``page``   what the page asks for
+* ``cut``    the files to cut it from (parts/cutting.py)
 
 docs/weight.md says more.
 """

@@ -27,6 +27,7 @@ from .engine.program import source, validate_source
 from .filaments import tool as filament_tool
 from .filaments.filament import name_of
 from .filaments.shelf import Filaments
+from .made import cut
 from .made import tool as materials_tool
 from .parts import named
 from .parts import turn as parts
@@ -123,6 +124,7 @@ TOOLS: list[dict[str, Any]] = [
     scenes.TOOL,
     steps_tool.TOOL,
     materials_tool.TOOL,
+    cut.TOOL,
 ]
 
 
@@ -307,7 +309,7 @@ class Turn:
                 return Answer("Not done: the person pressed Stop.", failed=True)
             if self.over:
                 return Answer(self.over, failed=True)
-            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials}.get(name)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials, "cut_list": self._cut_list}.get(name)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -492,6 +494,16 @@ class Turn:
         except MakerError as exc:  # no failed attempt at drawing
             return Answer(str(exc), failed=True)
         self.line(f"Wrote what version {version.number} is made of" if kept else "Looked which materials are missing", "done")
+        return Answer(says)
+
+    def _cut_list(self, _given: dict[str, Any]) -> Answer:
+        version = self._shown()
+        self.line("Looking what has to be cut", "now")
+        try:
+            says = cut.use(self.designs, self.design, version)
+        except MakerError as exc:  # no failed attempt at drawing
+            return Answer(str(exc), failed=True)
+        self.line(f"Read what has to be cut for version {version.number}", "done")
         return Answer(says)
 
     # What the AI is given with the message
