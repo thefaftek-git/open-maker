@@ -26,6 +26,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [executing](https://pypi.org/project/executing/) | 2.3.0 | MIT License |
 | [ezdxf](https://pypi.org/project/ezdxf/) | 1.4.5 | MIT License |
 | [fonttools](https://pypi.org/project/fonttools/) | 4.69.1 | MIT |
+| [gmsh](https://pypi.org/project/gmsh/) | 5.0.0 | GPL-2.0-or-later, with an exception for what it holds, as its file `LICENSE.txt` says (its page on PyPI says AGPL-3.0-or-later); holds Open CASCADE (LGPL-2.1 with an exception) and what its folder `share/doc/gmsh/licenses` names |
 | [h11](https://pypi.org/project/h11/) | 0.16.0 | MIT License |
 | [httpcore2](https://pypi.org/project/httpcore2/) | 2.18.1 | BSD-3-Clause |
 | [httpx2](https://pypi.org/project/httpx2/) | 2.18.1 | BSD-3-Clause |

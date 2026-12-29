@@ -109,7 +109,7 @@ Some things that came out of it:
 | Steps for putting it together, with a shopping list | ✅ | ✅ |
 | Push it and see if it falls over | ✅ | ✅ |
 | What a machine weighs, and where it balances | ✅ | ✅ |
-| Stress test | ✅ | Working on it |
+| Stress test | ✅ | ✅, for parts out of a STEP file |
 | Open a CAD file and change it | ✅ | Working on it |
 | Files to cut flat parts, and a cut list | ✅ | ✅, for parts out of a STEP file |
 | Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
