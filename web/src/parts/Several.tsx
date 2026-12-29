@@ -18,7 +18,8 @@ export interface ShapeProps {
   surface: Ref<Mesh>;
   colour: Paint;
   cut: { axis: "x" | "y" | "z"; at: number } | null;
-  dimmed: boolean;
+  /** `"faint"`: only a shade is left of it, around something that one looks at. */
+  dimmed: boolean | "faint";
   dark: boolean;
 }
 
@@ -29,12 +30,14 @@ interface SeveralProps extends ShapeProps {
   area: AreaSelection | null;
   /** The chosen spot. It goes with its part. */
   spot: ReactNode;
+  /** Something else that goes with a part, also when that one is hidden. */
+  within?: { at: number; it: ReactNode } | null;
 }
 
 const OPENS_SECONDS = 0.7;
 
 /** The parts, each where the slider and the lid have it. `geometry` is the whole design, put together. Draws only while something moves. */
-export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot }: SeveralProps) {
+export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, spreadRef, area, shape, spot, within = null }: SeveralProps) {
   const { list, about, hidden, lit, light, walk } = parts;
   const invalidate = useThree((state) => state.invalidate);
   const still = useReducedMotion();
@@ -59,7 +62,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     const stand = (poses: Matrix4[], { far, shift }: Spread, there?: boolean[]) => {
       posesRef.current = poses;
       for (const { at, group } of placesRef.current) put(group, poses[at]!, there?.[at]);
-      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
+      spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y), poses };
     };
     if (walk) {
       followAll(geometry.parts, each, []);
@@ -103,9 +106,10 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     <group scale={geometry.stretch as [number, number, number]}>
       <mesh ref={surface} geometry={geometry.surface} raycast={ask} userData={{ partAt, parts: shownParts }}>
         <meshBasicMaterial visible={false} />
-        {each.map((one, at) => (hidden.has(at) ? null : (
+        {each.map((one, at) => (hidden.has(at) && within?.at !== at ? null : (
           <OnePart key={at} at={at} placesRef={placesRef} posesRef={posesRef} shape={shape} geometry={one} colour={its(at)} cut={cut} dimmed={dimmed || (lit !== null && lit !== at)} dark={dark} lit={lit === at} onLight={light}>
             {withSpot === at ? spot : null}
+            {within?.at === at ? within.it : null}
           </OnePart>
         )))}
       </mesh>

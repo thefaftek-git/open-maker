@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Vector3, type Matrix4 } from "three";
 
 /** How far the parts are spread, for an eye that has to see all of them. */
 export interface Spread {
@@ -6,6 +6,8 @@ export interface Spread {
   far: number;
   /** Where the middle has gone, in the picture's own directions: Y up. */
   shift: Vector3;
+  /** Where each part stands, once they are drawn. */
+  poses?: Matrix4[];
 }
 
 export const together = (): Spread => ({ far: 1, shift: new Vector3() });

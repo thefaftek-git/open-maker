@@ -9,6 +9,7 @@ import { size } from "../lib/sizes";
 import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
+import { StressCard, useStress } from "../stress";
 import { useTryIt } from "../tryit";
 import { useWeight, WeightCard } from "../weight";
 import { useAreaSelection } from "./useAreaSelection";
@@ -72,30 +73,39 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const parts = useParts(built, beside.narrow);
   const steps = useSteps(built, parts, rests);
   const weight = useWeight(built, parts, rests);
+  const stress = useStress(built, parts, rests);
   const putTogether = (open: boolean) => {
     reset();
     weight?.show(false);
+    stress?.show(false);
     steps?.show(open);
   };
   const weigh = (open: boolean) => {
     parts?.close();
+    stress?.show(false);
     weight?.show(open);
+  };
+  const test = (open: boolean) => {
+    parts?.close();
+    setCut(null);
+    weight?.show(false);
+    stress?.show(open);
   };
   const [picking, setPicking] = useState(false);
   const aside = roomToPick(picking, window.innerWidth);
   const withParts = parts && !parts.folded ? beside.room : free;
-  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
+  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
   const trying = useTryIt(built, { seen, room: { ...around, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, known: weight?.known, rests: !onAsk, onAsk });
   const { room } = trying;
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={steps?.parts ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown}>
         {spot.probe}
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : null}
       {steps?.open ? null : parts && !beside.none ? <PartsCard parts={parts} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
@@ -128,6 +138,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
                 {weight ? <button type="button" className="text-button with-sign" aria-pressed={weight.open} data-hint="What it weighs" data-more="And where it balances, also while you move it" onClick={() => weigh(!weight.open)}><Icon name="weight" /> Weight</button> : null}
+                {stress ? <button type="button" className="text-button with-sign" aria-pressed={stress.open} data-hint="What a part carries" data-more="How far it bends under a load, and when it gives way" onClick={() => test(!stress.open)}><Icon name="stress" /> Stress</button> : null}
                 {trying.button}
                 {more}
               </div>

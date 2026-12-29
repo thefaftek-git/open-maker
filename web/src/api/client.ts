@@ -27,6 +27,19 @@ export async function ask<T>(path: string, body?: object, signal: AbortSignal | 
   return said.data;
 }
 
+/** The same for a file, from an address that went through `below`: what came, unread. */
+export async function askBytes(address: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  let answer: Response;
+  try {
+    answer = await through(() => fetch(address, { signal }), signal);
+    if (answer.ok) return await answer.arrayBuffer();
+  } catch {
+    throw new Trouble(gone(), true);
+  }
+  const said = (await answer.json().catch(() => null)) as { error?: { message: string } } | null;
+  throw new Trouble(said?.error?.message ?? gone());
+}
+
 interface Added {
   design: Design;
   version: Version;

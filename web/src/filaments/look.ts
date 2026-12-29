@@ -27,7 +27,7 @@ const SURFACES: Record<Filament["finish"], { roughness: number; metalness: numbe
 const STEPS = 64;
 
 /** The material of the design in the large view. `key` changes when three.js has to build it anew. */
-export function useMaterial(paint: Paint, { surface, box }: PartGeometry, dimmed: boolean) {
+export function useMaterial(paint: Paint, { surface, box }: PartGeometry, dimmed: boolean | "faint") {
   const colours = paint.hexes.join(" ");
   const gradient = useMemo(() => {
     const hexes = colours.split(" ");
@@ -37,7 +37,7 @@ export function useMaterial(paint: Paint, { surface, box }: PartGeometry, dimmed
   }, [colours, surface, box]);
   useEffect(() => () => gradient?.dispose(), [gradient]);
   const { roughness, metalness, opacity = 1, glows = 0 } = SURFACES[paint.finish] ?? SURFACES[""];
-  const seen = opacity * (dimmed ? 0.5 : 1);
+  const seen = opacity * (dimmed === "faint" ? 0.1 : dimmed ? 0.5 : 1);
   const own = Boolean(paint.own && surface.getAttribute("color"));
   const colour = gradient || own ? "#ffffff" : lit(paint.hexes[0]!);
   return { key: own ? "own" : gradient ? colours : "plain", vertexColors: own, color: colour, map: gradient, roughness, metalness, transparent: seen < 1, opacity: seen, emissive: glows && !gradient ? colour : "#000000", emissiveIntensity: glows };

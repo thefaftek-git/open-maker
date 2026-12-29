@@ -1,0 +1,42 @@
+/* What a part carries. The card around it is that of the steps. */
+.stress > .tests { display: grid; align-content: start; gap: var(--x8); min-height: 0; padding: 0 var(--x8) calc(var(--tool) + 4 * var(--x8)); overflow-y: auto; scrollbar-width: thin; font-size: var(--text-small); line-height: 1.45; } /* so that the last line can be drawn up over the bar, where that lies on the card */
+.stress .tests > ul { display: grid; gap: var(--x2); }
+.stress .older { padding: 0 var(--x8); }
+.stress :is(.soft, h3, dt, output) { color: var(--soft); }
+.stress h3 { margin-bottom: var(--x4); font-size: var(--text-small); font-weight: 400; }
+.stress .its-title { display: grid; gap: var(--x2); width: 100%; padding: var(--x8); border-radius: var(--r-tile); text-align: left; overflow-wrap: anywhere; }
+.stress .its-title:hover { background: var(--over); }
+.stress .its-title[aria-expanded="true"] { background: var(--on); }
+.stress .its-title > b { font-size: var(--text); font-weight: 500; line-height: 1.4; }
+.stress .its-title > span { display: flex; align-items: center; gap: var(--x6); }
+.stress [data-verdict="holds"] > .icon { color: var(--olive); }
+.stress [data-verdict="fails"] { color: var(--red); }
+.stress .opened { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--x12); padding: var(--x8) var(--x8) var(--x16); overflow-wrap: anywhere; }
+.stress .opened > :not(button) { width: 100%; }
+.stress .why { font-weight: 500; }
+.stress dl { display: grid; gap: var(--x6); }
+.stress dl > div { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: var(--x8); }
+.stress dd { margin: 0; font-variant-numeric: tabular-nums; }
+.stress dd > b { font-weight: 500; }
+.stress .notes { display: grid; gap: var(--x4); }
+
+/* the colours and what they mean: exactly those of the picture */
+.stress .scale { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--x8); font-variant-numeric: tabular-nums; }
+.stress .scale > i { position: relative; flex: 0 0 100%; height: var(--x12); margin-bottom: var(--x8); border-radius: var(--in); }
+.stress .marks { display: flex; flex: 0 0 100%; align-items: center; gap: var(--x6); color: var(--soft); }
+.scale .marks > em { flex: none; margin: 0 var(--x2); }
+.scale i > em { position: absolute; left: calc(100% * var(--at)); translate: -50% 0; }
+.scale .largest { top: calc(100% + var(--x2)); border: var(--x4) solid transparent; border-top: 0; border-bottom: var(--x6) solid var(--ink); }
+.scale .allowed { top: calc(-1 * var(--x2)); bottom: calc(-1 * var(--x2)); width: var(--x2); background: var(--ink); box-shadow: 0 0 0 1px var(--paper); }
+.scale .marks > .allowed { height: var(--x12); margin: 0 calc(var(--x4) - 1px); }
+
+.stress .bends { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--x4) var(--x8); }
+.stress .bends > input { grid-column: 1 / -1; }
+.stress output { font-variant-numeric: tabular-nums; }
+.stress .signs { display: grid; gap: var(--x4); }
+.stress .signs > li { display: flex; align-items: baseline; gap: var(--x8); }
+.stress .signs .icon { flex: none; align-self: center; color: var(--ink); }
+.stress .signs .icon[data-full] { fill: currentColor; }
+
+/* with four words the bar needs more room before it can show their signs, too */
+@container (max-width: 610px) { .bar:has(> .with-sign ~ .with-sign ~ .with-sign ~ .with-sign) > .with-sign > .icon { display: none; } }
