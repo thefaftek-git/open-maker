@@ -10,7 +10,7 @@ import type { Standing } from "./skin";
 import { PACE, type Hand, type Table } from "./table";
 import type { Placed } from "./things";
 import type { Body, Flat, Ground, Thing } from "./tip";
-import { roughly } from "./weight";
+import { inGrams } from "./weight";
 
 /** Where it is once nobody holds it: as it stood, pushed away or turned, or no longer on its foot. */
 export type Lies = "home" | "moved" | "fallen";
@@ -277,7 +277,7 @@ export function Scene({ pieceRef, drawn, pose, body, ground, table, things, does
     place();
     if (is.hand) {
       is.grams += (Math.hypot(...table.pull) * body.grams - is.grams) * (1 - Math.exp(-12 * seconds));
-      if (scale.current) scale.current.textContent = `${roughly(is.grams)} g`;
+      if (scale.current) scale.current.textContent = inGrams(is.grams);
     } else tell();
     invalidate();
   });

@@ -1,6 +1,6 @@
 import type { Point } from "./mass";
 import { easiest, sides, type Answer, type Body, type Flat, type Thing } from "./tip";
-import { roughly } from "./weight";
+import { inGrams } from "./weight";
 
 /**
  * What the sums say, in words that anybody understands: when it tips or slides, and what would help.
@@ -30,9 +30,9 @@ export function result({ answer: { alone, slides, lifts, over, side }, at, towar
   if (over < 0.02 * grams) return `${it} tips or rolls away with hardly any push.`;
   const way = any ? "" : ` ${whereTo([Math.cos(towards), Math.sin(towards)])}`;
   const when = `when you ${where(at[2], top)} with about`;
-  if (slides < lifts) return `${it} slides away before it tips, ${when} ${roughly(slides)} g.`;
-  if (over > 1.15 * lifts) return `${it} leans${way} ${when} ${roughly(lifts)} g, and ${over < slides ? `tips with about ${roughly(over)} g` : "comes back"}.`;
-  return `${it} tips${way} ${when} ${roughly(over)} g.`;
+  if (slides < lifts) return `${it} slides away before it tips, ${when} ${inGrams(slides)}.`;
+  if (over > 1.15 * lifts) return `${it} leans${way} ${when} ${inGrams(lifts)}, and ${over < slides ? `tips with about ${inGrams(over)}` : "comes back"}.`;
+  return `${it} tips${way} ${when} ${inGrams(over)}.`;
 }
 
 export interface Help {

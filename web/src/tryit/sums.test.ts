@@ -5,7 +5,7 @@ import { cornersAs, placed, spreadAs, waysToStand } from "./skin";
 import { onTable, type Hand, type Table } from "./table";
 import { answer, bodyOf, DESK, easiest, footOf, outline, type Body, type Ground, type Thing } from "./tip";
 import { along, ball, both, box, cone, cup, cylinder, doughnut, lamp, phoneStand, roll, washer } from "./testing/shapes";
-import { densityOf, roughly, saysWeight, together, weigh } from "./weight";
+import { densityOf, inGrams, roughly, saysWeight, together, weigh } from "./weight";
 
 const [RIGHT, AWAY, LEFT] = [0, Math.PI / 2, Math.PI];
 const GRIPS: Ground = { friction: 5 };
@@ -295,3 +295,10 @@ describe("the hand on the table", () => {
 });
 
 it("draws a stand from its outline with an inside", () => expect(massOf(along(10, [[0, 0], [10, 0], [10, 10], [0, 10]])).volume).toBeCloseTo(1000, 6));
+
+describe("how heavy something is, in words", () => {
+  it("is in grams for a print and in kilograms for a machine", () => {
+    expect([7.3, 734, 1240, 34_900].map(inGrams)).toEqual(["7 g", "730 g", "1.2 kg", "35 kg"]);
+    expect([{ from: 56.2, to: 78 }, { from: 900, to: 1240 }, { from: 34_900, to: 34_900 }].map(saysWeight)).toEqual(["56 to 78 g", "900 g to 1.2 kg", "35 kg"]);
+  });
+});

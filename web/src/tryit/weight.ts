@@ -75,5 +75,8 @@ export function roughly(value: number): number {
   return Math.round(value / step) * step;
 }
 
+/** "730 g", and "12 kg" for a machine */
+export const inGrams = (value: number): string => (roughly(value) < 1000 ? `${roughly(value)} g` : `${roughly(value) / 1000} kg`);
+
 /** "56 to 78 g" */
-export const saysWeight = ({ from, to }: Pick<Weight, "from" | "to">): string => (roughly(from) === roughly(to) ? `${roughly(to)} g` : `${roughly(from)} to ${roughly(to)} g`);
+export const saysWeight = ({ from, to }: Pick<Weight, "from" | "to">): string => (roughly(from) === roughly(to) ? inGrams(to) : roughly(to) < 1000 ? `${roughly(from)} to ${roughly(to)} g` : `${inGrams(from)} to ${inGrams(to)}`);
