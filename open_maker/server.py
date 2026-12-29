@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import SOURCE, __version__, brought, files, hosted, spot
+from . import SOURCE, __version__, brought, files, hosted, share, spot
 from .ai import AIs
 from .ai.tools import ToolDoor
 from .designs import Design, Designs, Version, is_link, now
@@ -70,7 +70,7 @@ SLOW = ("/api/check", "/api/program", "/api/resize", "/api/settle", "/api/moving
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 MAX_BODY, MAX_MESSAGE = 7_500_000, 4_000
 STOP_SECONDS = 15
-_SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|stands)\Z")
+_SHAPE_FILE = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\.(stl|3mf|step|py|stands|html)\Z")
 _ONE_VERSION = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)\Z")
 _OUR_PICTURE = re.compile(r"/api/ours/([a-z0-9-]+)/([a-z]+)\Z")
 _ONE_DESIGN = re.compile(r"/api/designs/([a-z0-9-]+)\Z")
@@ -635,6 +635,7 @@ class Handler(BaseHTTPRequestHandler):
                 "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version)),
                 "step": lambda: ("model/step", maker.step(design, version)),
                 "py": lambda: ("text/x-python; charset=utf-8", version.code.encode("utf-8")),
+                "html": lambda: ("text/html; charset=utf-8", share.page(maker.designs, design, version)),
             }[found[3]]()
             name = files.file_name(design.title, version.number, found[3])
             colours = {"Open_Maker_Parts": quote(json.dumps(whose))} if whose else {}  # so that the small picture knows which colour goes where

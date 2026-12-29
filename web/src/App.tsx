@@ -352,7 +352,7 @@ export function App() {
       <div className="group">
         <Pop className="text-button" listClass="save-menu" label="Download" hint="Get a file for a printer or another program. The design itself is always saved already" button={<><Icon name="save" /> Download</>}>
           {(close) => {
-            const step = <SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} />;
+            const step = <>{file(close)(".html", <><b>Page</b> <span>To send: it opens in any browser, and can be turned and moved</span></>)}<SaveStep key={version.design} version={version} onSave={maker.save} onTrouble={maker.tell} onDone={close} /></>;
             if (version.mesh.parts?.length) return <SaveParts revision={changes.unsaved ? null : `${version.design}/${version.number}`} parts={version.mesh.parts} file={file(close)} cut={<SaveCut onSave={maker.save} onTrouble={maker.tell} onDone={close} />}>{step}</SaveParts>;
             return (
               <>
