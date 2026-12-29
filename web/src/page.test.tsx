@@ -386,6 +386,19 @@ describe("the AIs in the settings", () => {
     await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("api-key"));
     expect(screen.queryByLabelText("Key from Anthropic")).toBeNull();
   });
+
+  it("take the address of a model of one's own, and test it", async () => {
+    const local: AboutAI = { ...codex, id: "local", name: "A model on this computer", state: "missing", says: "One that runs here.", get: "https://example.com/local" };
+    const { rerender } = render(<YourAI ais={[local]} does={does} />);
+    expect(screen.getByText("Runs here, without the internet. Small models often can’t do it.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Set it up" }));
+    await userEvent.type(screen.getByLabelText("The address of its server"), "http://127.0.0.1:8080{Enter}");
+    expect(does.change).toHaveBeenCalledExactlyOnceWith({ id: "local", address: "http://127.0.0.1:8080" });
+    await waitFor(() => expect(does.test).toHaveBeenCalledExactlyOnceWith("local"));
+    rerender(<YourAI ais={[{ ...local, state: "untested", address: "http://127.0.0.1:8080" }]} does={does} />);
+    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(screen.getByLabelText("The address of its server")).toHaveValue("http://127.0.0.1:8080");
+  });
 });
 
 it("keeps the colour of each design", () => {

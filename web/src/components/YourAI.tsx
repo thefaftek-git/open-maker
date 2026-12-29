@@ -64,7 +64,9 @@ export function YourAI({ ais, does }: { ais: AboutAI[]; does: Maker["ai"] }) {
         {agent ? way(agent, "Any that speaks the Agent Client Protocol.", "Set it up", (
           <OneLine label="The command that starts it" value={agent.command ?? ""} placeholder="my-agent --acp" says={<>What you type in the Terminal to start it. {out("What it has to speak", agent.get)}</>} onSave={(command) => { setAdding(null); attempt(does.change({ id: agent.id, command }).then(() => (command ? does.test(agent.id) : undefined))); }} />
         )) : null}
-        {local ? row(local, local.says, out("Read how", local.get)) : null}
+        {local ? way(local, "Runs here, without the internet. Small models often can’t do it.", "Set it up", (
+          <OneLine label="The address of its server" value={local.address ?? ""} placeholder="http://127.0.0.1:8080" says={<>Of llama.cpp’s server, LM Studio or Ollama, on this computer or another one of yours. No key is sent. {out("What it has to speak", local.get)}</>} onSave={(address) => { setAdding(null); attempt(does.change({ id: local.id, address }).then(() => (address ? does.test(local.id) : undefined))); }} />
+        )) : null}
         {soon ? row(soon, soon.says, <Soon />) : null}
       </div>
       <p className="hint">Open Maker isn’t made or endorsed by the companies behind these agents. Their names belong to them.</p>

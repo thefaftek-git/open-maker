@@ -450,8 +450,16 @@ def after_its_test(ask: Ask, id_: str) -> dict:
 def test_nothing_is_called_ready_that_is_not_there(ask: Ask) -> None:
     listed = {one["id"]: one for one in ask("/api/health")[1]["data"]["ais"]}
     assert {listed[id_]["state"] for id_ in agents()} == {"missing"} and not any(one["chosen"] for one in listed.values())
-    assert (listed["api-key"]["state"], listed["agent"]["state"], listed["local"]["state"], listed["afterlight"]["state"]) == ("no_key", "missing", "elsewhere", "soon")
-    assert ask("/api/ai", {"id": "afterlight"})[0] == 422 and ask("/api/ai", {"id": "local"})[0] == 422
+    assert (listed["api-key"]["state"], listed["agent"]["state"], listed["local"]["state"], listed["afterlight"]["state"]) == ("no_key", "missing", "missing", "soon")
+    assert ask("/api/ai", {"id": "afterlight"})[0] == 422
+
+
+def test_a_model_of_ones_own_needs_only_the_address_of_its_server(ask: Ask) -> None:
+    assert ask("/api/ai", {"id": "local", "address": "somewhere"})[0] == 422 and state(ask, "local")["state"] == "missing"
+    assert ask("/api/ai", {"id": "local", "address": " http://127.0.0.1:9/v1 "})[0] == 200
+    now = state(ask, "local")
+    assert (now["state"], now["address"], now["chosen"], now["name"]) == ("untested", "http://127.0.0.1:9/v1", True, "A model on this computer")
+    assert ask("/api/ai", {"id": "local", "address": ""})[0] == 200 and state(ask, "local")["state"] == "missing"
 
 
 @draws

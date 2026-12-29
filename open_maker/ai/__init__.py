@@ -6,6 +6,7 @@ Which ones it knows stands in ``agents``, one small file each. How it talks to t
 * ``codex``        the same for Codex
 * ``agent``        starts any other agent that speaks the Agent Client Protocol
 * ``api_key``      asks Anthropic with a key of your own
+* ``local``        asks a model on this computer, through a server that speaks as Anthropic's does
 
 All of them get the same short instructions (``instructions.md``) and the same tools (``..turn``).
 """
@@ -42,10 +43,7 @@ ASK_AGAIN = 600  # seconds after which an AI is asked for its models once more
 # What says that an AI itself does not work, and not only this one message.
 BROKEN = {"missing", "not_signed_in", "agent_failed", "agent_silent", "agent_ended", "claude_code_failed", "key_refused", "key_empty"}
 # Named in the list, so that nobody has to wonder. They can't be chosen.
-LOCAL = {
-    "id": "local", "name": "A model on this computer", "state": "elsewhere", "get": "https://opencode.ai/docs/providers/",
-    "says": "Works through OpenCode: set the model up there, then choose OpenCode here. Small models often can't do it.",
-}  # fmt: skip
+LOCAL = "https://github.com/afterlight-engineering/open-maker/blob/main/docs/ais.md#a-model-on-your-own-computer"
 LATER = {"id": "afterlight", "name": "Afterlight Studio's AI", "state": "soon", "says": "Planned for January 2027. With credits, for people who have no AI of their own."}
 
 
@@ -84,13 +82,14 @@ class AIs:
         from .api_key import ApiKey
         from .claude_code import ClaudeCode
         from .codex import Codex
+        from .local import LocalModel
 
         self.settings, self.plugins, self.engine = settings, plugins, engine
         self.known: dict[str, Known] = agents()
         own_way = {"claude-code": ClaudeCode, "codex": Codex}
-        self.key, self.own = ApiKey(settings, plugins), OwnAgent(settings, plugins, door)
+        self.key, self.own, self.local = ApiKey(settings, plugins), OwnAgent(settings, plugins, door), LocalModel(settings, plugins)
         self.all: dict[str, AI] = {id_: own_way.get(id_, AcpAgent)(known, settings, plugins, door) for id_, known in self.known.items()}
-        self.all |= {"api-key": self.key, "agent": self.own}
+        self.all |= {"api-key": self.key, "agent": self.own, "local": self.local}
         if hosted.on():  # nobody has an agent there. What answers is ours, or a key of their own
             self.known, self.all = {}, {"api-key": self.key}
         self._signed_in: dict[str, bool | None] = {}
@@ -106,7 +105,7 @@ class AIs:
         chosen = self.chosen()
         if hosted.on():
             return [{**self._about("api-key"), "chosen": True}]
-        return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in self.all), {**LOCAL, "chosen": False}, {**LATER, "chosen": False}]
+        return [*({**self._about(id_), "chosen": id_ == chosen} for id_ in self.all), {**LATER, "chosen": False}]
 
     def _about(self, id_: str) -> dict[str, Any]:
         state, says = self._state(id_)
@@ -123,6 +122,8 @@ class AIs:
             return {**about, "name": "Open Maker's AI"}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
+        if id_ == "local":
+            return {**about, "name": "A model on this computer", "get": LOCAL, "address": self.settings.get("local_address", "")}
         return {**about, "name": "Another agent", "get": self.own.known.get, "command": self.settings.get("agent_command", "")}
 
     def _state(self, id_: str) -> tuple[str, str]:
@@ -133,6 +134,8 @@ class AIs:
             return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
+        if id_ == "local" and not self.local.address():
+            return "missing", "One that runs here or on another computer of yours, through a server that speaks as Anthropic's does: llama.cpp's server, LM Studio, Ollama. Nothing leaves for anybody else. Small models often can't do it."
         if id_ == "agent" and not self.own.command():
             command = self.settings.get("agent_command")
             return "missing", f"“{command}” was not found on this computer." if command else "Any other one that speaks the Agent Client Protocol. Write the command that starts it."
@@ -156,7 +159,7 @@ class AIs:
 
         if self.key.included:
             return "included"  # and nothing of its key is written down
-        return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else ""
+        return self.settings.get("agent_command", "") if id_ == "agent" else (self.key.key() or "")[-4:] if id_ == "api-key" else self.local.address() if id_ == "local" else ""
 
     def _how(self, id_: str) -> How:
         """What the person chose. How hard it thinks counts only where this model has that step."""
@@ -196,12 +199,12 @@ class AIs:
         return found if able else next((id_ for id_, state in states.items() if state == "signed_out"), None)
 
     def change(self, given: dict[str, Any]) -> None:
-        """Any of: which AI, its model, how hard it thinks, a key, the command of another agent. An empty one is forgotten."""
+        """Any of: which AI, its model, how hard it thinks, a key, the command of another agent, the address of a model of one's own. An empty one is forgotten."""
 
         id_ = given.get("id") or self.chosen()
         if id_ not in self.all:
             raise MakerError(422, "unknown_ai", "Open Maker does not know this AI.")
-        for name in ("model", "thinking", "api_key", "command"):
+        for name in ("model", "thinking", "api_key", "command", "address"):
             value = given.get(name)
             if value is not None and (not isinstance(value, str) or len(value) > 400 or any(not letter.isprintable() for letter in value)):
                 raise MakerError(422, "bad_setting", "This can't be saved. It has to be one line.")
@@ -215,6 +218,11 @@ class AIs:
             self._asked.pop("api-key", None)
         if "command" in given:
             self.settings.set(agent_command=given["command"].strip() or None)
+        if "address" in given:
+            from .local import checked
+
+            self.settings.set(local_address=checked(given["address"]) or None)
+            self._asked.pop("local", None)
         if given.get("id"):
             self.settings.set(ai=id_)
 
@@ -235,7 +243,7 @@ class AIs:
         """Ask those that can be asked whether somebody is signed in, and which models they have. That sends no message to any AI."""
 
         here, now = [known for known in self.known.values() if known.command()], time.monotonic()
-        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
+        due = [id_ for id_ in [*(known.id for known in here), *(["api-key"] if self.key.key() else []), *(["local"] if self.local.address() and not hosted.on() else [])] if now - self._asked.get(id_, -ASK_AGAIN) >= ASK_AGAIN]
         self._asking.update(id_ for id_ in due if id_ not in (self.settings.get("models") or {}))
         with ThreadPoolExecutor(max_workers=8) as asking:
             versions = {id_: asking.submit(self.known[id_].version) for id_ in due if id_ in self.known}

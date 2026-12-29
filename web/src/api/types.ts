@@ -263,6 +263,8 @@ export interface AboutAI {
   thinking?: string;
   models?: Model[];
   command?: string;
+  /** Of a model of one's own: where its server is. */
+  address?: string;
   can_forget?: boolean;
 }
 

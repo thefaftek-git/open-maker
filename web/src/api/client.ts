@@ -106,7 +106,7 @@ export const api = {
   folder: (design?: string) => ask<object>("/api/folder", design ? { design } : {}),
   stop: (design: string) => ask<object>("/api/stop", { design }),
   permission: (design: string, id: string, option: string | null) => ask<object>("/api/permission", { design, id, option }),
-  ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
+  ai: (change: { id?: string; model?: string; thinking?: string; api_key?: string; command?: string; address?: string }) => ask<{ ais: AboutAI[] }>("/api/ai", change),
   /** Asks the agents on this computer whether somebody is signed in. It sends no message to any AI. */
   aiLook: () => ask<{ ais: AboutAI[] }>("/api/ai/look", {}),
   aiTest: (id: string) => ask<{ ais: AboutAI[] }>("/api/ai/test", { id }),
