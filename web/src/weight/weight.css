@@ -1,0 +1,13 @@
+/* What a design weighs. The card around it is that of the steps. */
+.weight > .adds-up { display: grid; gap: var(--x12); min-height: 0; padding: 0 calc(var(--column) - var(--gap)) var(--x12); overflow-y: auto; scrollbar-width: thin; font-size: var(--text-small); line-height: 1.45; }
+.weight .total { font-size: var(--text); }
+.weight .total > b { font-weight: 500; }
+.weight :is(.soft, .total > span, h3) { color: var(--soft); }
+.weight h3 { margin-bottom: var(--x4); font-size: var(--text-small); font-weight: 400; }
+.weight .at { color: var(--body); font-variant-numeric: tabular-nums; }
+.weight ul { display: grid; gap: var(--x6); }
+.weight li { overflow-wrap: anywhere; }
+.weight .missing { display: grid; justify-items: start; gap: var(--x6); }
+.bars li { position: relative; display: flex; justify-content: space-between; gap: var(--x8); padding-bottom: var(--x4); }
+.bars li > b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+.bars li::after { content: ""; position: absolute; bottom: 0; left: 0; width: calc(100% * var(--share)); min-width: 1px; height: var(--x2); border-radius: var(--x2); background: var(--olive); opacity: 0.6; }

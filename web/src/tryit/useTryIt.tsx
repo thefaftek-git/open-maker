@@ -8,6 +8,8 @@ import { useEscape } from "../lib/keyboard";
 import { size } from "../lib/sizes";
 import { partGeometry, sizeOf } from "../viewer/geometry";
 import type { Room } from "../viewer/View";
+import { gramsOf, middlesOf, saysGrams } from "../weight/balance";
+import type { Weights } from "../weight";
 import { Card } from "./Card";
 import { asOne, piecesOf } from "./pieces";
 import { Scene, type Does, type Lies } from "./Scene";
@@ -15,7 +17,7 @@ import { cornersAs, placed, spreadAs, waysToStand, type Standing } from "./skin"
 import { onTable } from "./table";
 import { MENU, phoneOn, thingsFor, type Kind, type Placed } from "./things";
 import { answer, bodyOf, DESK, easiest, stands, type Ground, type Thing } from "./tip";
-import { printedIn, saysWeight, together, weigh, type Printed } from "./weight";
+import { printedIn, saysWeight, together, weigh, type Printed, type Weight } from "./weight";
 import { helps, result } from "./words";
 import "./tryit.css";
 
@@ -29,6 +31,8 @@ export interface Given {
   filament?: Printed;
   /** A design in several parts moves as one, with its joints as they are. Pulled apart, nobody pushes it. */
   parts?: { bent: readonly number[]; apartOrOpen: boolean; close: () => void } | null;
+  /** What its parts really weigh, when somebody has said what they are made of. Otherwise it counts as printed. */
+  known?: Weights | null | undefined;
   /** The same with the sizes of this moment, and null while a hand moves them. Until it is drawn, the last one stays. */
   seen?: BuiltRevision | null;
   /** Something is being made right now: until that is there, nobody pushes. */
@@ -87,7 +91,7 @@ const LOOKS_AFTER = 500;
 /** Somebody has pushed one here, and knows how it goes. */
 const PUSHED = "open-maker.pushed";
 
-export function useTryIt(version: BuiltRevision | null, { seen = version, room, ground = DESK, things: brought, filament = PLAIN, parts = null, rests = false, onAsk }: Given): TryIt {
+export function useTryIt(version: BuiltRevision | null, { seen = version, room, ground = DESK, things: brought, filament = PLAIN, parts = null, known = null, rests = false, onAsk }: Given): TryIt {
   const [last, setLast] = useState(seen);
   const built = seen ?? (last?.kind === version?.kind ? last : version);
   if (built !== last) setLast(built);
@@ -147,8 +151,15 @@ export function useTryIt(version: BuiltRevision | null, { seen = version, room, 
   const { dense, called } = printedIn(built?.mesh.parts, filament);
   const weights = useMemo(() => {
     const each = dense.split(" ").map(Number);
-    return pieces.map((one, at) => weigh(one, each[at]));
-  }, [pieces, dense]);
+    const list = built?.mesh.parts;
+    const middles = known && list?.length === pieces.length ? middlesOf(list, known, bent.split(" ").map(Number)) : null;
+    return pieces.map((one, at): Weight => {
+      const printed = weigh(one, each[at]);
+      if (!known || !middles) return printed;
+      const { grams } = known.parts[at]!;
+      return { grams, from: grams, to: grams, centre: middles[at]?.toArray() ?? printed.centre, spread: printed.spread };
+    });
+  }, [pieces, dense, known, bent, built]);
   const body = useMemo(() => {
     if (!it || !pose) return null;
     const { grams, centre, spread } = together(weights);
@@ -164,7 +175,7 @@ export function useTryIt(version: BuiltRevision | null, { seen = version, room, 
     return { answer: answer(body, ground, at, way), at, towards: way, any: any && !chosen.push };
   }, [body, ground, chosen.push]);
 
-  const weighs = saysWeight({ from: weights.reduce((sum, one) => sum + one.from, 0), to: weights.reduce((sum, one) => sum + one.to, 0) }) + called;
+  const weighs = known ? saysGrams(gramsOf(known)) : saysWeight({ from: weights.reduce((sum, one) => sum + one.from, 0), to: weights.reduce((sum, one) => sum + one.to, 0) }) + called;
   // A tall one falls far. One takes a step back, but not so far that it gets small, and what stands on it is seen up to its top.
   // The eye stands as it did when this was opened, also when the design grows meanwhile.
   const [framed, setFramed] = useState<{ fits: number; high: number } | null>(null);

@@ -20,6 +20,7 @@ import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
+import { Balance } from "../weight/Balance";
 import { depthOf, seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
@@ -58,6 +59,8 @@ export interface ViewProps {
   choosing: boolean;
   /** When the design is in several parts: which of them are shown, and where. */
   parts?: Parts | null;
+  /** Where it balances, while one looks at its weight. */
+  balance?: Vector3 | null | undefined;
   /** Present while a hand may push the design (tryit): what moves it, and how far one stands back for it. */
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
@@ -257,7 +260,7 @@ const Shade = memo(function Shade({ dark, colour, reach, moves }: { of: PartGeom
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={dark ? 0.6 : 0.34} scale={reach * 5} blur={2.2} color={colour} far={Math.max(10, reach)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -284,6 +287,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
                 <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
               )}
               {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
+              {balance ? <Balance at={balance} ground={geometry.box.min.z} reach={reach} colour={scene.measure} /> : null}
               {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
             </group>
           </group>
