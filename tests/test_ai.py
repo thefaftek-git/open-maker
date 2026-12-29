@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 from conftest import PLAIN_PATH, TRAY, Ask, a_program, draws, events
 
-from open_maker.ai import INSTRUCTIONS, instructions, programs
+from open_maker.ai import INSTRUCTIONS, api_key, instructions, programs
 from open_maker.ai import agent as an_agent
 from open_maker.ai.agent import AcpAgent, OwnAgent, _ours_by_input
 from open_maker.ai.claude_code import ClaudeCode, SignedOut
@@ -775,6 +775,7 @@ def anthropic(monkeypatch: pytest.MonkeyPatch) -> Any:
     listening = ThreadingHTTPServer(("127.0.0.1", 0), Anthropic)
     threading.Thread(target=listening.serve_forever, daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{listening.server_port}")
+    monkeypatch.setattr(api_key, "SKETCHER", "")  # the rough picture of a new design has its own tests (test_sketch_meanwhile.py)
     Anthropic.asked = []
     yield Anthropic
     listening.shutdown()
