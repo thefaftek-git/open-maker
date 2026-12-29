@@ -24,6 +24,9 @@
 .bend { display: grid; flex: none; gap: var(--x2); padding: var(--x8) var(--x16) 0; font-size: var(--text-small); }
 .bend p { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--x4); }
 .bend p b { font-size: var(--text); font-weight: 500; }
+.parts > .bend { flex: 0 1 auto; overflow-y: auto; scrollbar-width: thin; }
+.parts:has(.joint:nth-of-type(7)) > .bend { min-height: calc(4 * var(--row)); }
+.parts:has(.joint:nth-of-type(7)) > ul { flex-shrink: 4; } /* with many joints the sliders get more of the room than the names */
 .joint { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; color: var(--body); }
 .joint b { font-weight: 500; }
 .parts[data-many] .its-name span { display: none; }

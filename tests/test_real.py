@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import shutil
 import sys
 import types
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -382,3 +384,54 @@ def test_what_is_wrong_with_what_a_joint_follows(engine: Native, made: tuple[Des
 def test_joints_that_go_round_in_a_circle_are_seen() -> None:
     joints = {"A": {"with": [["B", 1.0], ["C", 1.0]]}, "B": {"with": "A", "times": 2.0}, "C": {}}
     assert named.drivers(joints, "A") == frozenset() and named.drivers(joints, "C") == {"C"}
+
+
+def quick() -> tuple[Any, Any]:
+    sys.path[:0] = [str(Path(named.__file__).parent), str(reading.SCRIPTS)]
+    try:
+        import rays
+
+        spec = importlib.util.spec_from_file_location("clash_in_the_box", reading.SCRIPTS / "clash.py")
+        inside = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+        spec.loader.exec_module(inside)  # type: ignore[union-attr]
+    finally:
+        del sys.path[:2]
+    return inside, rays
+
+
+def block(low: tuple[float, ...], high: tuple[float, ...]) -> np.ndarray:
+    corners = np.array([[(low, high)[number >> axis & 1][axis] for axis in range(3)] for number in range(8)], dtype=float)
+    return corners[[(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]]
+
+
+def test_the_quick_look_before_a_cut() -> None:
+    """It may send too much on to the exact cut, but never leave out what is really in the same place."""
+
+    inside, rays = quick()
+    plate, small = block((0, 0, 0), (100, 60, 2)), block((40, 20, 0.5), (45, 25, 1.5))
+    assert inside._closed(plate) and not inside._closed(plate[:-1])
+    assert inside._may_meet(rays, plate, small, 0.25) and inside._may_meet(rays, small, plate, 0.25)  # it lies all inside
+    ring = np.concatenate([block((0, 0, 0), (100, 10, 20)), block((0, 50, 0), (100, 60, 20)), block((0, 10, 0), (10, 50, 20)), block((90, 10, 0), (100, 50, 20))])
+    assert not inside._may_meet(rays, ring, block((30, 20, 5), (60, 40, 15)), 0.25)  # in the middle of a ring there is nothing
+    assert inside._may_meet(rays, ring, block((30, 20, 5), (60, 40, 15)), 0.25, (False, True))  # with a hole in it nobody knows, so it is cut
+    assert not inside._may_meet(rays, plate, block((20, 20, 1.9), (30, 30, 9)), 0.25)  # a touch
+    assert inside._may_meet(rays, plate, block((20, 20, 1.5), (30, 30, 9)), 0.25)
+
+
+
+
+def test_what_is_there_at_one_place_alone_is_no_hit(engine: Native, made: tuple[Designs, Design], monkeypatch: pytest.MonkeyPatch) -> None:
+    """The kernel is made to find 80 mm³ wherever it is asked first, and to say the truth from then on. Only the real hit is left."""
+
+    really, asked = reading.common_volumes, []
+
+    def wrong_at_first(files: Any, pairs: Any) -> list[Any]:
+        asked.append(len(pairs))
+        true = really(files, pairs)
+        return [(80.0, *one[1:]) if one and pair[3] and len(asked) == 1 else one for pair, one in zip(pairs, true, strict=True)]
+
+    monkeypatch.setattr(reading, "common_volumes", wrong_at_first)
+    designs, design = made
+    row = checked(designs, design, designs.add(design, drawn(engine, design, f'return {{"Frame": rig.without("Arm"), "Arm": {{"shape": rig.only("Arm"), "on": "Frame", {JOINT}}}}}'), "x"))["Arm moves"]
+    assert float(re.search(r"free until ([\d.]+)°", row["says"])[1]) == pytest.approx(77.8, abs=1) and "Pivot pin" not in row["says"]  # type: ignore[index]
+    assert len(asked) > 1

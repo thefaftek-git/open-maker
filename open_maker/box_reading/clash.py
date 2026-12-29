@@ -30,6 +30,7 @@ def main(job: str) -> None:
     asked = json.loads(Path(job).read_text(encoding="utf-8"))
     files = {name: zipfile.ZipFile(where) for name, where in asked["files"].items()}
     shapes: dict = {}
+    closed: dict = {}
     meshes = {(name, number): mesh for name, inside in files.items() for number, mesh in _meshes(inside)}
     alone = Path(job).with_name("shape")
 
@@ -42,7 +43,10 @@ def main(job: str) -> None:
 
     def in_common(one: list, other: list, between: list, least: float) -> list | None:
         a, b, way = meshes[tuple(one)], meshes[tuple(other)], np.array(between)
-        if not _may_meet(rays, a, b @ way[:, :3].T + way[:, 3], least):
+        for its in (one, other):
+            if tuple(its) not in closed:
+                closed[tuple(its)] = _closed(meshes[tuple(its)])
+        if not _may_meet(rays, a, b @ way[:, :3].T + way[:, 3], least, (closed[tuple(one)], closed[tuple(other)])):
             return [0.0, 0.0, 0.0, 0.0]
         go = gp_Trsf()
         go.SetValues(*(float(value) for value in way.reshape(-1)))
@@ -77,18 +81,17 @@ def _meshes(inside: zipfile.ZipFile) -> list:
     return found
 
 
-def _may_meet(rays, a: np.ndarray, b: np.ndarray, least: float) -> bool:  # noqa: ANN001
+def _may_meet(rays, a: np.ndarray, b: np.ndarray, least: float, closed: tuple = (True, True)) -> bool:  # noqa: ANN001
     """Whether they are in each other by more than ``least`` millimetres. By their triangles, which is ten times faster. Only where these say that there is nothing in common, or a mesh has a hole and says nothing at all, is that the end or not."""
 
     boxes = [(one.min(axis=1), one.max(axis=1)) for one in (a, b)]
     low, high = (pick([edge(axis=0) for edge in ends], axis=0) for pick, ends in ((np.max, (a.reshape(-1, 3).min, b.reshape(-1, 3).min)), (np.min, (a.reshape(-1, 3).max, b.reshape(-1, 3).max))))
-    if (high - low < 0.01).any():
+    if (high - low < max(0.01, least)).any():
         return False
     there = [int(((least <= high) & (most >= low)).all(axis=1).sum()) for least, most in boxes]
-    if not all(there):  # one has no surface where the other one is: so it lies around it, or beside it
-        inside, outer = (b, a) if not there[0] else (a, b)
-        return _within(rays, outer, inside.reshape(-1, 3).mean(axis=0)) or _open(rays, outer)
-    return _deep(rays, a, b, least) or _open(rays, a) or _open(rays, b)
+    if not all(there):  # one has no surface where both boxes are: so all of that place lies in it, or nothing of it
+        return all(not whole or _within(rays, one, (low + high) / 2) for one, many, whole in zip((a, b), there, closed, strict=True) if not many)
+    return _deep(rays, a, b, least) or not all(closed)
 
 
 def _deep(rays, a: np.ndarray, b: np.ndarray, least: float) -> bool:  # noqa: ANN001
@@ -121,18 +124,15 @@ def _within(rays, mesh: np.ndarray, point: np.ndarray) -> bool:  # noqa: ANN001
     return bool(((met.begin <= point[2]) & (met.end >= point[2])).any())
 
 
-_KNOWN_OPEN: dict = {}
+def _closed(mesh: np.ndarray) -> bool:
+    """Whether each side of a triangle has another triangle on it that goes the other way."""
 
-
-def _open(rays, mesh: np.ndarray) -> bool:  # noqa: ANN001
-    """Lines through a closed part go in and out again. If hardly any does, its triangles aren't closed."""
-
-    key = (len(mesh), float(np.ptp(mesh[:, 0], axis=0).sum()))
-    if key not in _KNOWN_OPEN:
-        flat = mesh.reshape(-1, 3)
-        lines = rays.grid(int(np.argmin(np.ptp(flat, axis=0))), flat.min(axis=0), flat.max(axis=0), 24)
-        _KNOWN_OPEN[key] = lines is None or not len(rays.through(mesh, lines).line)
-    return _KNOWN_OPEN[key]
+    points, number = np.unique(np.round(mesh.reshape(-1, 3) * 1000).astype(np.int64), axis=0, return_inverse=True)
+    a, b, c = number.reshape(-1, 3).T
+    some = (a != b) & (b != c) & (a != c)
+    begins, ends = np.concatenate([a[some], b[some], c[some]]), np.concatenate([b[some], c[some], a[some]])
+    there, back = np.sort(begins * len(points) + ends), np.sort(ends * len(points) + begins)
+    return bool(len(there) and (there == back).all())
 
 
 if __name__ == "__main__":

@@ -26,11 +26,13 @@ from . import apart, cords, poses, rays
 from .named import Part, of
 
 KEPT = "clash.json"
-FORMAT = 3
+FORMAT = 4
 NEARER = 5  # and where it hits something, so many times it is looked at halfway: then the place is known to a thirtieth of a step
 LEAST_MM3 = 0.5  # less in common is a touch
 LEAST_DEEP = 0.25  # millimetres. On the way of a joint, what is less deep in each other isn't cut: that is every shaft that turns in its bearing
 SHOWN = 14
+HAIRS = (0.0137, -0.0093, 0.0311)  # degrees or millimetres. The kernel is wrong now and then for one place alone, by many cubic millimetres: mostly where round surfaces touch all around. What really is in the way is still there when the joints stand by this further
+Look = Callable[[float], np.ndarray]  # where the parts are, with the joints that are looked at by so much further
 _ONE = threading.Lock()
 
 
@@ -72,7 +74,7 @@ def look(parts: Sequence[Part], files: Callable[[str], Path]) -> list[dict[str, 
     exact = _Exact(pieces, files)
     ways = [_Way(parts, at, first) for at, part in enumerate(parts) if part.bends and "with" not in part.bends]
     # All places in one go: to open a box takes longer than most of what is done in it.
-    here, *on_their_way = exact.each([(stands, None), *((there, stands) for way in ways for there in way.places())])
+    here, *on_their_way = exact.each([(lambda _: stands, None), *((there, stands) for way in ways for there in way.places())])
     middles = exact.around(stands)
     for way in ways:
         mine, on_their_way = on_their_way[: len(way.steps)], on_their_way[len(way.steps) :]
@@ -113,6 +115,7 @@ class _Exact:
         self.known: dict[Any, tuple[float, ...] | None] = {}  # how much, and its middle as the first of them sees it
         self.keys: list[dict[tuple[int, int], Any]] = []  # of the places that were asked for last
         self.unsure: set[tuple[int, int]] = set()
+        self.sure: set[tuple[int, int]] = set()  # pairs that really do run into each other somewhere
         self._whose = np.array([piece.whose for piece in pieces])
         self._at = np.array([piece.at for piece in pieces])
         self._middle = np.array([(piece.low + piece.high) / 2 for piece in pieces])
@@ -121,31 +124,32 @@ class _Exact:
         self._pieces_of = {whose: np.flatnonzero(self._whose == whose) for whose in set(self._whose.tolist())}
         self._pairs_of: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
 
-    def each(self, looks: Sequence[tuple[np.ndarray, np.ndarray | None]]) -> list[Pairs]:
+    def each(self, looks: Sequence[tuple[Look, np.ndarray | None]]) -> list[Pairs]:
         """For each of these places: the pairs that share some space there. With another place beside it, only those that stood otherwise
         to each other there. So two that move in different ways are among them, such as two gears, and two that move together aren't."""
 
-        return self._each([(self._near(stands, before), before is not None) for stands, before in looks])
+        return self._each([(self._near(look(0.0), before), None if before is None else look) for look, before in looks])
 
-    def each_of(self, looks: Sequence[tuple[np.ndarray, Sequence[tuple[int, int]]]]) -> list[Pairs]:
+    def each_of(self, looks: Sequence[tuple[Look, Sequence[tuple[int, int]]]]) -> list[Pairs]:
         """The same, but for each place only between these named parts."""
 
-        return self._each([(self._near_of(stands, whose), True) for stands, whose in looks])
+        return self._each([(self._near_of(look(0.0), whose), look) for look, whose in looks])
 
-    def _each(self, looks: Sequence[tuple[list[tuple[tuple[int, int], np.ndarray]], bool]]) -> list[Pairs]:
-        jobs: dict[Any, tuple[tuple[int, int], np.ndarray, float]] = {}
+    def _each(self, looks: Sequence[tuple[list[tuple[tuple[int, int], np.ndarray]], Look | None]]) -> list[Pairs]:
+        jobs: dict[Any, tuple[tuple[int, int], np.ndarray, Look | None]] = {}
         said = []
-        for near, moves in looks:
+        for near, look in looks:
             keys = {}
             for pair, between in near:
                 a, b = (self.pieces[at] for at in pair)
                 how = (np.round(between[:3], 3) + 0.0).tobytes()
                 key = keys[pair] = (a.file, a.number, b.file, b.number, how) if a.file and b.file else (*pair, how)
                 if key not in self.known:
-                    jobs.setdefault(key, (pair, between, LEAST_DEEP if moves else 0.0))
+                    jobs.setdefault(key, (pair, between, look))
             said.append(keys)
         if jobs:
-            self._ask(jobs)
+            self.known |= self._ask(jobs)
+            self._once_more(jobs)
         self.keys = said
         self.unsure |= {pair for keys in said for pair, key in keys.items() if self.known[key] is None}
         return [{pair: common[0] for pair, key in keys.items() if (common := self.known[key]) is not None and common[0] >= LEAST_MM3} for keys in said]
@@ -191,20 +195,37 @@ class _Exact:
             meets &= (away < self._half[a] + np.einsum("nij,nj->ni", np.abs(way[:, :3, :3]), self._half[b]) - 0.01).all(axis=1)
         return [((int(a), int(b)), way) for a, b, way in zip(one[meets], other[meets], between[meets], strict=True)]
 
-    def _ask(self, jobs: dict[Any, tuple[tuple[int, int], np.ndarray, float]]) -> None:
-        asked, keys = [], []
-        for key, (pair, between, least) in jobs.items():
+    def _once_more(self, jobs: dict[Any, tuple[tuple[int, int], np.ndarray, Look | None]]) -> None:
+        """What a joint runs into has to be there a hair further on as well."""
+
+        asks = {}
+        for key, (pair, _, look) in jobs.items():
+            if look and pair not in self.sure and (common := self.known[key]) and common[0] >= LEAST_MM3:
+                a, b = (self.pieces[at] for at in pair)
+                for by in HAIRS:
+                    stands = look(by)
+                    asks[key, by] = (pair, np.linalg.inv(stands[a.whose] @ a.at) @ stands[b.whose] @ b.at, look)
+        if not asks:
+            return
+        gone = {key: common for (key, _), common in self._ask(asks).items() if common and common[0] < LEAST_MM3}
+        self.known |= gone
+        self.sure |= {jobs[key][0] for key, _ in asks if key not in gone}
+
+    def _ask(self, jobs: dict[Any, tuple[tuple[int, int], np.ndarray, Look | None]]) -> dict[Any, tuple[float, ...] | None]:
+        asked, keys, found = [], [], {}
+        for key, (pair, between, look) in jobs.items():
             a, b = (self.pieces[at] for at in pair)
             if a.file and b.file:
                 keys.append(key)
-                asked.append([[a.file, a.number], [b.file, b.number], np.round(between[:3], 9).tolist(), least])
+                asked.append([[a.file, a.number], [b.file, b.number], np.round(between[:3], 9).tolist(), LEAST_DEEP if look else 0.0])
             else:  # what the program drew itself is measured by its triangles
                 its = b.corners @ between[:3, :3].T + between[:3, 3]
                 (low, high), (its_low, its_high) = rays.box_of(a.corners), rays.box_of(its)
-                self.known[key] = (rays.overlap_mm3(a.corners, its), *((np.maximum(low, its_low) + np.minimum(high, its_high)) / 2))
+                found[key] = (rays.overlap_mm3(a.corners, its), *((np.maximum(low, its_low) + np.minimum(high, its_high)) / 2))
         if asked:
             names = {some[0] for pair in asked for some in pair[:2]}
-            self.known |= dict(zip(keys, reading.common_volumes({name: self.files(name) for name in names}, asked), strict=True))
+            found |= dict(zip(keys, reading.common_volumes({name: self.files(name) for name in names}, asked), strict=True))
+        return found
 
 
 def _otherwise(stands: np.ndarray, before: np.ndarray) -> np.ndarray:
@@ -256,11 +277,11 @@ class _Way:
         self.hits: dict[float, tuple[float, float, Pairs]] = {}  # for an end: until where it is free, where it hits something, and what
         self.later: dict[float, Pairs] = {}  # and what else it would hit further on
 
-    def places(self) -> list[np.ndarray]:
+    def places(self) -> list[Look]:
         return [self._there(far) for _, far in self.steps]
 
-    def _there(self, far: float) -> np.ndarray:
-        return _stand(self.parts, {**self.first, self.at: far})
+    def _there(self, far: float) -> Look:
+        return _look(self.parts, self.first, {self.at: far})
 
     def all_hits(self) -> set[tuple[int, int]]:
         return {pair for _, _, new in self.hits.values() for pair in new} | {pair for later in self.later.values() for pair in later}
@@ -283,7 +304,7 @@ class _Way:
             else:
                 free[end] = far
 
-    def halfway(self) -> list[tuple[float, float, np.ndarray]]:
+    def halfway(self) -> list[tuple[float, float, Look]]:
         return [(end, (free + far) / 2, self._there((free + far) / 2)) for end, (free, far, _) in self.hits.items()]
 
     def nearer(self, end: float, middle: float, met: Pairs, before: Pairs) -> None:
@@ -340,8 +361,9 @@ class _Together:
 
         asked = []
         for _, there, pairs in looks:
-            stands = _stand(self.parts, {**self.first, **there})
-            asked.append((stands, [pair for pair in pairs if self._come_near(stands, *pair)]))
+            look = _look(self.parts, self.first, there)
+            stands = look(0.0)
+            asked.append((look, [pair for pair in pairs if self._come_near(stands, *pair)]))
         return [_Way._new(its, self.here) for its in self.exact.each_of(asked)]
 
     def _come_near(self, stands: np.ndarray, one: int, other: int) -> bool:
@@ -417,6 +439,10 @@ def _box_as_drawn(piece: Piece) -> tuple[np.ndarray, np.ndarray]:
 
 def _stand(parts: Sequence[Part], angles: dict[int, float]) -> np.ndarray:
     return apart.places(parts, apart.together_with(parts, angles))
+
+
+def _look(parts: Sequence[Part], first: dict[int, float], there: dict[int, float]) -> Look:
+    return lambda by: _stand(parts, {**first, **{at: far + by for at, far in there.items()}})
 
 
 def _in_the_way_of_cords(parts: Sequence[Part], pieces: Sequence[Piece], first: dict[int, float]) -> list[dict[str, str]]:
