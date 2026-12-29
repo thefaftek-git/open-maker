@@ -19,3 +19,9 @@ export function seenBy(one: () => Eye | null) {
 }
 
 export const eyeNow = () => ask();
+
+/**
+ * From where to where the eye sees, in millimetres, for a design with this radius. A whole machine is looked at from many metres away when cards
+ * lie beside it. And the nearer it begins, the less it can tell apart far away: screws show through the plate in front of them.
+ */
+export const depthOf = (radius: number): [near: number, far: number] => [Math.max(1, radius / 50), Math.max(6000, radius * 30)];

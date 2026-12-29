@@ -20,7 +20,7 @@ import { Held } from "./Held";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { sizeOf, type PartGeometry } from "./geometry";
-import { seenBy } from "./eye";
+import { depthOf, seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
 export type From = "corner" | "front" | "side" | "top";
@@ -88,6 +88,12 @@ function Camera({ of, geometry, room, look, still, stands, spread }: { of: strin
   const free = fits(room.left);
   // The lines of the sizes stand around the design, and a card that is open for a moment takes room beside it. So one takes a step back, and the same step forward again.
   const back = stands * (room.briefly || room.sheet ? fits(room.left - (room.briefly ?? 0), room.bottom - (room.sheet ?? 0)) / free : 1);
+
+  useEffect(() => {
+    const [near, far] = depthOf(geometry ? sizeOf(geometry.box).length() / 2 : 0);
+    Object.assign(camera, { near, far }).updateProjectionMatrix();
+    invalidate();
+  }, [camera, geometry, invalidate]);
 
   useEffect(() => {
     const eye = camera as PerspectiveCamera;
@@ -262,7 +268,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
     <Held>
-      <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: 1, far: 6000, position: [150, 150, 240] }} aria-hidden="true">
+      <Canvas ref={canvas} className="canvas" frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true, alpha: true }} camera={{ fov: FIELD, near: depthOf(0)[0], far: depthOf(0)[1], position: [150, 150, 240] }} aria-hidden="true">
         <hemisphereLight args={dark ? ["#ffffff", "#7f8aa8", 1.7] : ["#ffffff", "#b9b09a", 1.5]} />
         {/* at night two lights from behind draw a rim around the piece, so that dark plastic doesn't sink into the ground */}
         {dark ? <><directionalLight position={[-90, 14, -120]} intensity={1.7} color={scene.cool} /><directionalLight position={[130, 10, -70]} intensity={1.2} color={scene.warm} /></> : null}
