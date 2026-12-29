@@ -15,6 +15,7 @@ libraries of others, in the box that 3D files are read in, too.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import shutil
@@ -24,13 +25,14 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 
 from .. import hosted
-from ..words import understood
+from ..words import seen, understood
 from . import box
 from .errors import MakerError
 from .photo import NotAPhoto, only_the_picture
@@ -43,11 +45,17 @@ SIPS, OSASCRIPT = "/usr/bin/sips", "/usr/bin/osascript"
 BY_PYTHON = box.WINDOWS or box.LINUX
 PICTURE_SIDE = 2048  # an AI sees no more of a picture than that
 PICTURE_BYTES = 2_000_000  # as it goes to the AI, so that ten of them fit into one message
-MODEL_SECONDS, PAGE_SECONDS, PICTURE_SECONDS = 60, 20, 30
+PAGE_SECONDS, PICTURE_SECONDS = 20, 30
+# A large assembly takes minutes, and that is all right. It only ends at some time, so that a broken file can't hold up the others for ever.
+MODEL_SECONDS = 2 * 60 * 60
+MODEL_MEMORY = 16 * 1024**3
+REPORT_LETTERS = 20_000_000
 # What only an iPhone's HEIC needs: macOS unpacks it in a service of its own, outside of the box, and hands the picture back in
 # shared memory. Without these two sips says that all went well, and the picture is black.
 _HEIC = '(allow mach-lookup (global-name "com.apple.coremedia.videodecoder"))\n(allow iokit-open (iokit-user-client-class "IOSurfaceRootUserClient"))'
 _ONE_BY_ONE = threading.Lock()  # ten files at once would hold up the whole computer
+_LAST: dict[str, Shape] = {}
+_ONE_MODEL = threading.Lock()  # of its own, so that a photo doesn't wait for a large assembly
 
 
 class Unreadable(MakerError):
@@ -61,6 +69,7 @@ class Shape(NamedTuple):
     count: int  # of its triangles
     triangles: np.ndarray | None  # none when it has too many for a picture
     says: str  # about its unit, when there is something to say
+    report: str = ""  # of a STEP file: its parts, where they are, and their exact sizes
 
     @property
     def size_mm(self) -> list[float]:
@@ -80,19 +89,36 @@ def can_read() -> bool:
 
 
 def model(file: Path, kind: str) -> Shape:
-    """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles."""
+    """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles. An AI turns the pages of a STEP file in a folder one by one,
+    and reading it can take minutes, so the last few are remembered by what is in them."""
 
-    with _job(file, kind, box.why_not() is None) as (root, copy):
+    if kind != "step":
+        return _model(file, kind)
+    with file.open("rb") as opened:
+        what = hashlib.file_digest(opened, "sha256").hexdigest()
+    known = _LAST.get(what)
+    if known is None:
+        known = _LAST[what] = _model(file, kind)
+        while len(_LAST) > 4:
+            _LAST.pop(next(iter(_LAST)), None)
+    return known
+
+
+def _model(file: Path, kind: str) -> Shape:
+    with _job(file, kind, box.why_not() is None, _ONE_MODEL) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
+        if kind == "step":
+            shutil.copy(SCRIPTS / "exact.py", root / "exact.py")
         job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
-        _run_in_python(job, root, MODEL_SECONDS)
+        _run_in_python(job, root, MODEL_SECONDS, MODEL_MEMORY)
         try:
             said = understood(box.left(root / "answer"))
             low, high = ([float(one) for one in said[name]] for name in ("low", "high"))
             corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
             if len(low) != 3 or len(high) != 3 or (corners is not None and not np.isfinite(corners).all()):
                 raise ValueError
-            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200])
+            report = seen(_left(root / "report").decode("utf-8", "replace"))[:REPORT_LETTERS] if kind == "step" else ""
+            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200], report)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise Unreadable("No shape could be read from it. It may be damaged, or not what its name says.") from exc
 
@@ -108,10 +134,10 @@ def page(file: Path, number: int) -> Page:
         if not said.isdigit():
             raise Unreadable("This PDF could not be read. It may be damaged.")
         text = _left(words).decode("utf-8", "replace")
-        seen = None
+        shown = None
         with contextlib.suppress(OSError, NotAPhoto):
-            seen = only_the_picture(_left(picture), "image/jpeg")
-        return Page(text, seen, int(said))
+            shown = only_the_picture(_left(picture), "image/jpeg")
+        return Page(text, shown, int(said))
 
 
 def photo(file: Path, kind: str) -> tuple[str, bytes]:
@@ -153,10 +179,10 @@ def _page_by_python(root: Path, copy: Path, number: int) -> Page:
         raise Unreadable("This PDF is locked with a password.")
     if not said.isdigit():
         raise Unreadable("This PDF could not be read. It may be damaged.")
-    seen = None
+    shown = None
     with contextlib.suppress(NotAPhoto):
-        seen = only_the_picture(_left(picture), "image/jpeg")
-    return Page(_left(words).decode("utf-8", "replace"), seen, int(said))
+        shown = only_the_picture(_left(picture), "image/jpeg")
+    return Page(_left(words).decode("utf-8", "replace"), shown, int(said))
 
 
 def _photo_by_python(root: Path, copy: Path, kind: str) -> tuple[str, bytes]:
@@ -191,12 +217,12 @@ def _is_black(picture: Path, root: Path) -> bool:
 
 
 @contextlib.contextmanager
-def _job(file: Path, ending: str, can: bool | None = None) -> Iterator[tuple[Path, Path]]:
+def _job(file: Path, ending: str, can: bool | None = None, one_by_one: threading.Lock = _ONE_BY_ONE) -> Iterator[tuple[Path, Path]]:
     """A folder for this one file, deleted afterwards. The box sees the copy in it, and not where the file really lies."""
 
     if not (can_read() if can is None else can):
         raise Unreadable("Files of this kind can only be read on a Mac, on Windows and on Linux for now.")
-    with _ONE_BY_ONE, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
+    with one_by_one, tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
         root = Path(folder).resolve()
         copy = root / f"file.{ending}"
         shutil.copyfile(file, copy)
@@ -231,23 +257,24 @@ def _apples(program: str, root: Path, more: str = "") -> list[str]:
     return [str(box.SANDBOX), "-p", rules, program]
 
 
-def _limits() -> None:
-    box._limits()
+def _limits(cpu_seconds: int = box.CPU_SECONDS) -> None:
+    box._limits(cpu_seconds)
     if not box.LINUX:  # there each thread counts, and numpy needs some. The filter of its box refuses to start anything
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))  # it starts nothing, and can't change that
 
 
-def _run(command: list[str], root: Path, seconds: float) -> str:
+def _run(command: list[str], root: Path, seconds: float, memory: int = 0) -> str:
     """What the program printed. How it ended doesn't matter: whoever asked looks at what it left."""
 
+    cpu_seconds = int(seconds) * (os.cpu_count() or 1) if memory else box.CPU_SECONDS  # only a 3D file may take long, and that is added up over every core
     with (root / "said").open("w+b") as said:
-        process = subprocess.Popen(command, cwd=root, env=box._environment(root), stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL, preexec_fn=_limits, start_new_session=True)
+        process = subprocess.Popen(command, cwd=root, env=box._environment(root), stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL, preexec_fn=partial(_limits, cpu_seconds), start_new_session=True)
         until = time.monotonic() + seconds
         try:
             while process.poll() is None:
                 if time.monotonic() > until:
                     raise Unreadable("Reading it took too long.")
-                if box.memory_of(process.pid) > box.MEMORY_BYTES:
+                if box.memory_of(process.pid) > (memory or box.MEMORY_BYTES):
                     raise Unreadable("It is too large to read.")
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(0.1)
@@ -259,16 +286,16 @@ def _run(command: list[str], root: Path, seconds: float) -> str:
         return said.read(100_000).decode("utf-8", "replace")
 
 
-def _run_in_python(job: list[str], root: Path, seconds: float) -> None:
+def _run_in_python(job: list[str], root: Path, seconds: float, memory: int = 0) -> None:
     if box.WINDOWS:
-        _run_on_windows(job, root, seconds)
+        _run_on_windows(job, root, seconds, memory)
     else:
-        _run(box.locked(root, job), root, seconds)
+        _run(box.locked(root, job), root, seconds, memory)
 
 
-def _run_on_windows(job: list[str], root: Path, seconds: float) -> None:
+def _run_on_windows(job: list[str], root: Path, seconds: float, memory: int = 0) -> None:
     try:
-        process = box.walls.Locked([*box.walls.python(), *job], root, box.MEMORY_BYTES, seconds * 2)
+        process = box.walls.Locked([*box.walls.python(), *job], root, memory or box.MEMORY_BYTES, seconds * 2)
     except OSError as exc:
         raise Unreadable("Windows did not start the locked box, so nothing was read.") from exc
     try:

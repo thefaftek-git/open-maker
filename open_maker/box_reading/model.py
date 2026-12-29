@@ -2,6 +2,8 @@
 
     python model.py <file> <kind> <corners> <answer>
 
+Of a STEP file it also writes ``report``, beside the file: what ``exact.py`` finds in it.
+
 Somebody else made the file, so nothing outside the box ever reads it. What comes out are numbers in millimetres: ``corners``
 holds nine of them for each triangle, as 32-bit floats, and ``answer`` is a line of JSON.
 """
@@ -20,7 +22,7 @@ import numpy as np
 
 # With more than this it is only measured: a picture of it would take too long.
 MOST_TRIANGLES = 600_000
-UNPACKED_BYTES = 400_000_000
+UNPACKED_BYTES = 4_000_000_000
 IN_MM = {"micron": 0.001, "millimeter": 1.0, "centimeter": 10.0, "inch": 25.4, "foot": 304.8, "meter": 1000.0}
 NO_UNIT = "This kind of file has no unit. Its numbers are taken as millimetres."
 
@@ -112,36 +114,12 @@ def three_mf(file: Path) -> tuple[np.ndarray, str]:
 
 
 def step(file: Path) -> tuple[np.ndarray, str]:
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPControl import STEPControl_Reader
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.TopoDS import TopoDS
+    """The whole assembly, read exactly (``box_reading/exact.py``). What is in it goes into ``report``, for the AI."""
 
-    reader = STEPControl_Reader()
-    if reader.ReadFile(str(file)) != IFSelect_RetDone:
-        raise Unreadable
-    reader.TransferRoots()
-    shape = reader.OneShape()  # in millimetres: the reader works out the file's own unit
-    if shape is None or shape.IsNull():
-        raise Unreadable
-    BRepMesh_IncrementalMesh(shape, 0.1, False, 0.35, True)
-    parts, faces = [], TopExp_Explorer(shape, TopAbs_FACE)
-    while faces.More():
-        face, place = TopoDS.Face_s(faces.Current()), TopLoc_Location()
-        mesh = BRep_Tool.Triangulation_s(face, place)
-        if mesh is not None:
-            move = place.Transformation()
-            points = np.array([[at.X(), at.Y(), at.Z()] for at in (mesh.Node(number).Transformed(move) for number in range(1, mesh.NbNodes() + 1))])
-            corners = np.array([mesh.Triangle(number).Get() for number in range(1, mesh.NbTriangles() + 1)], dtype=np.int64) - 1
-            parts.append(points[corners[:, ::-1] if face.Orientation() == TopAbs_REVERSED else corners])
-        faces.Next()
-    if not parts:
-        raise Unreadable
-    return np.concatenate(parts), ""
+    sys.path.append(str(Path(__file__).resolve().parent))  # Python in the box doesn't look beside a script by itself
+    import exact
+
+    return exact.read(file, file.with_name("report"), MOST_TRIANGLES)
 
 
 def main(file: str, kind: str, corners_file: str, answer_file: str) -> None:

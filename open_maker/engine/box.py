@@ -250,10 +250,10 @@ def locked(root: Path, job: list[str]) -> list[str]:
     return [str(SANDBOX), "-p", profile(root), *_python(), *job]
 
 
-def _limits() -> None:
+def _limits(cpu_seconds: int = CPU_SECONDS) -> None:
     # The hard ones as well, or the program in the box could raise its limits again. For computing it is a little higher: at the first one
     # the program is told, and Open Maker sees why it ended.
-    for limit, wanted, more in ((resource.RLIMIT_CPU, CPU_SECONDS, 5), (resource.RLIMIT_FSIZE, MAX_STL_BYTES, 0), (resource.RLIMIT_CORE, 0, 0)):
+    for limit, wanted, more in ((resource.RLIMIT_CPU, cpu_seconds, 5), (resource.RLIMIT_FSIZE, MAX_STL_BYTES, 0), (resource.RLIMIT_CORE, 0, 0)):
         _soft, hard = resource.getrlimit(limit)
         most = sys.maxsize if hard == resource.RLIM_INFINITY else hard
         resource.setrlimit(limit, (min(wanted, most), min(wanted + more, most)))

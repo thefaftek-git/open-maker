@@ -3,6 +3,7 @@
     <design>/files/<id>/sizes.txt       the file; of a photo only the picture, without place, time and camera
     <design>/files/<id>/.about.json     what Open Maker found out about it
     <design>/files/<id>/.picture        what the AI and the page see of it, when there is something to see
+    <design>/files/<id>/.report         of a STEP file: its parts, their places and their exact sizes, in words for the AI
 
 Until its message is sent it waits in a folder of its own that ends with Open Maker. A folder is never copied. The AI reads it
 where it lies, until the person takes its card away or Open Maker ends (:mod:`folder`).
@@ -45,7 +46,7 @@ from .words import seen, understood
 MAX_FILES = 10  # with one message
 MAX_NAME_BYTES = 200  # a disk takes 255, and what stands before or behind the name needs some
 KEPT_NAME_BYTES = 400  # until 0.1.5 only letters were counted, 100 of them. What was kept with such a name stays in its design
-MOST_BYTES = {"picture": 40_000_000, "text": 2_000_000, "pdf": 30_000_000, "model": 60_000_000, "other": 60_000_000}
+MOST_BYTES = {"picture": 40_000_000, "text": 2_000_000, "pdf": 30_000_000, "model": 1_000_000_000, "other": 60_000_000}
 MAX_READS = 40  # for one message
 PIECE = 30_000  # letters of a text that the AI gets at once
 MAX_WAITING = 60
@@ -75,14 +76,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "read_file",
-        "description": "Read one file that the person has added, or one in a folder that they added. You get its text, its picture, or both. " + MATERIAL,
+        "description": "Read one file that the person has added, or one in a folder that they added. You get its text, its picture, or both. Of a STEP file you get its exact geometry in words: the tree of named parts, where each copy sits, the axes that parts share, and each part's size, volume, round holes and round outsides in millimetres. Read all of its pages before you draw after it or judge it. " + MATERIAL,
         "input_schema": {
             "type": "object",
             "additionalProperties": False,
             "required": ["file"],
             "properties": {
                 "file": {"type": "string", "description": "Its name, as the message or `list_files` gives it."},
-                "page": {"type": "integer", "minimum": 1, "description": "For a PDF or a long text. Without it, the first page."},
+                "page": {"type": "integer", "minimum": 1, "description": "For a PDF, a STEP file or a long text. Without it, the first page."},
+                "part": {"type": "string", "description": "Only for a STEP file: words from the name of a part, or its number such as P12. You get only the parts that match, with all that is known of them."},
             },
         },
     },
@@ -121,7 +123,7 @@ class Item:
             item = Item(**{**given, "id": place.name, "place": place, "seen": given.get("seen", "") if given.get("seen") in PICTURES else ""})
         except (OSError, ValueError, TypeError, AttributeError):
             return None
-        links = any(is_link(one) for one in (place / ".picture", place / "part.py", place / item.file))
+        links = any(is_link(one) for one in (place / ".picture", place / ".report", place / "part.py", place / item.file))
         whole = _ID.match(item.id) and item.kind in (*WORDS, "other") and item.kind != "folder" and (not item.file or plain(item.file, most=KEPT_NAME_BYTES) == item.file)
         return item if whole and not links else None
 
@@ -339,7 +341,7 @@ class Along:
         self.reads += 1
         if self.reads > MAX_READS:
             raise MakerError(409, "enough", "That was enough reading for one message. Go on with what you know, or tell the person what is missing.")
-        return self._list() if name == "list_files" else self._read(given.get("file"), given.get("page"))
+        return self._list() if name == "list_files" else self._read(given.get("file"), given.get("page"), given.get("part"))
 
     def _list(self) -> tuple[str, str, Picture | None]:
         items = self.brought.of(self.design)
@@ -361,24 +363,25 @@ class Along:
         folders = [item.name for item in items if item.kind == "folder"]
         return f"Looked into {' and '.join(f'“{one}”' for one in folders)}" if folders else "Looked at which files there are", "\n".join(says), None
 
-    def _read(self, wanted: Any, page: Any) -> tuple[str, str, Picture | None]:
+    def _read(self, wanted: Any, page: Any, part: Any = None) -> tuple[str, str, Picture | None]:
         wanted = unicodedata.normalize("NFC", wanted.strip().strip("“”\"")) if isinstance(wanted, str) else ""
         page = page if type(page) is int and page > 0 else 1
+        part = part.strip()[:200] if isinstance(part, str) else ""
         items = self.brought.of(self.design)
         item = next((one for one in items if one.kind != "folder" and one.name == wanted), None)
         if item:
-            says, seen = _words_and_picture(item, page)
+            says, seen = _words_and_picture(item, page, part)
         else:
             lent = next((one for one in items if one.kind == "folder" and (wanted.startswith(f"{one.name}/") or wanted == one.name)), None)
             if lent is None and len(folders := [one for one in items if one.kind == "folder"]) == 1:
                 lent, wanted = folders[0], f"{folders[0].name}/{wanted}"  # it left out the folder's name
             if lent is None or wanted == lent.name:
                 raise MakerError(404, "no_file", "There is no file with this name. `list_files` says which there are. The person may have taken it away.")
-            says, seen = self._from_folder(lent, wanted.removeprefix(f"{lent.name}/"), page)
-        return f"Read “{plain(wanted, slashes=True)}”{f', page {page}' if page > 1 else ''}", says, seen
+            says, seen = self._from_folder(lent, wanted.removeprefix(f"{lent.name}/"), page, part)
+        return f"Read “{plain(wanted, slashes=True)}”{f', page {page}' if page > 1 else ''}{f', only “{plain(part, slashes=True)}”' if part else ''}", says, seen
 
     @staticmethod
-    def _from_folder(lent: Item, wanted: str, page: int) -> tuple[str, Picture | None]:
+    def _from_folder(lent: Item, wanted: str, page: int, part: str = "") -> tuple[str, Picture | None]:
         kind = KINDS.get(_ending(wanted))
         if kind is None and _ending(wanted):
             raise MakerError(415, "unknown_kind", "You can’t read this kind of file. Tell the person if it matters.")
@@ -388,7 +391,7 @@ class Along:
             item = _look_at(Item("", f"{lent.name}/{wanted}", _kind(copy), file=copy.name, place=copy.parent))
             if item.kind == "text" and _PRIVATE_KEY.search(_text(copy) or ""):
                 raise MakerError(403, "a_key", "This file holds a key, so it isn’t read.")
-            return _words_and_picture(item, page)
+            return _words_and_picture(item, page, part)
 
 
 # Finding out what a file is
@@ -468,6 +471,8 @@ def _model(item: Item, file: Path) -> Item:
     shape = reading.model(file, kind)
     if shape.triangles is not None:
         write(item.place / ".picture", picture.sheet_png(shape.triangles, tile=360))  # type: ignore[arg-type]
+    if shape.report:
+        write(item.place / ".report", shape.report)
     low, high = (", ".join(f"{one:.5g}" for one in corner) for corner in (shape.low, shape.high))
     more = f"{_measures(shape.size_mm)} in all (x, y, z), from ({low}) to ({high}). {shape.says}".strip()
     return replace(item, says=_measures(shape.size_mm), more=more, seen="image/png" if shape.triangles is not None else "")
@@ -507,11 +512,57 @@ def _introduced(item: Item) -> str:
         return f"- {quoted(item.name)}, a folder. `list_files` says what is in it, and `read_file` reads one of its files."
     if item.trouble:
         return f"- {quoted(item.name)}, which you can’t read. The person was told: {_theirs(item.trouble)}"
-    how = " Read it with `read_file`." if item.kind in ("text", "pdf") else ""
+    how = " Read it with `read_file`." if item.kind in ("text", "pdf") else " `read_file` gives you its named parts, their places and their exact sizes." if _is_step(item) else ""
     return f"- {quoted(item.name)}, {WORDS[item.kind]}{f': {_theirs(item.more)}' if item.more else ''}.{how}"
 
 
-def _words_and_picture(item: Item, page: int) -> tuple[str, Picture | None]:
+def _is_step(item: Item) -> bool:
+    return item.kind == "model" and _ending(item.file) in ("step", "stp")
+
+
+def _report(item: Item) -> tuple[Item, str]:
+    """What is in a STEP file. One that was added before Open Maker could read them so is read now, once."""
+
+    kept = item.place / ".report"
+    if not is_link(kept) and not kept.is_file():
+        item = _model(item, item.place / item.file)
+        if item.id:
+            item.keep()
+    return item, "" if is_link(kept) or not kept.is_file() else kept.read_text(encoding="utf-8", errors="replace")
+
+
+def _in_pages(text: str) -> list[str]:
+    """Never cut in the middle of a line, or a number would be read wrong."""
+
+    pages, now, long = [], [], 0
+    for line in text.splitlines(keepends=True):
+        if now and long + len(line) > PIECE:
+            pages.append("".join(now))
+            now, long = [], 0
+        now.append(line)
+        long += len(line)
+    return [*pages, "".join(now)]
+
+
+def _only(report: str, part: str) -> str:
+    """The parts with these words in their name, and the lines of the tree and of the axes in which they stand."""
+
+    if part.upper().removeprefix("P").isdigit():
+        number = part.upper().removeprefix("P")
+        fits = re.compile(rf"\bP{number}\b").search
+    else:
+        words = part.casefold().split()
+
+        def fits(line: str) -> bool:  # type: ignore[misc]
+            return all(word in line.casefold() for word in words)
+
+    before, _, after = report.partition("\n3. THE PARTS")
+    blocks = [block for block in after.split("\n\n") if fits(block.split(": from", 1)[0]) and block.startswith("P")]
+    lines = [line for line in before.splitlines() if line.lstrip().startswith("- ") and fits(line)]
+    return "\n".join([*(["In the tree and among the shared axes:", *lines, ""] if lines else []), *(["The parts:", "", "\n\n".join(blocks)] if blocks else [])])
+
+
+def _words_and_picture(item: Item, page: int, part: str = "") -> tuple[str, Picture | None]:
     if item.trouble:
         raise MakerError(415, "unreadable", f"{quoted(item.name)} can’t be read. {item.trouble}")
     about = _introduced(item).removeprefix("- ")
@@ -529,6 +580,18 @@ def _words_and_picture(item: Item, page: int) -> tuple[str, Picture | None]:
         return wrapped(f"{quoted(item.name)}, page {page} of {read.of}{', with a picture of it' if seen else ''}. Its words:", read.words[: 2 * PIECE].strip() or "(No words. They may be part of the picture.)"), seen
     if item.kind == "design":
         return wrapped(f"{about} Its program:", _code(item)), item.picture()
+    if _is_step(item):
+        item, report = _report(item)
+        if report and part:
+            report = _only(report, part)
+            if not report:
+                raise MakerError(404, "no_part", f"No part of {quoted(item.name)} has “{part}” in its name. The tree on its first pages lists them all.")
+        pages = _in_pages(report) if report else []
+        if pages and page > len(pages):
+            raise MakerError(404, "no_page", f"It has {len(pages)} page{'s' if len(pages) > 1 else ''}.")
+        if pages:
+            what = f", only what fits “{plain(part, slashes=True)}”" if part else ""
+            return wrapped(f"{_introduced(item).removeprefix('- ')} What is in it{what}, page {page} of {len(pages)}:", pages[page - 1]), item.picture() if page == 1 and not part else None
     return f"{about} {MATERIAL}", item.picture()
 
 

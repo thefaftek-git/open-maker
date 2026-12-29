@@ -10,6 +10,7 @@ import contextlib
 import hmac
 import json
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -59,6 +60,7 @@ KNOWN_SECONDS = 365 * 24 * 3600
 REST_SECONDS = 2.0  # so long the rest of something that was refused may still come in
 _MAY_OPEN = re.compile(r"/(open/[a-z0-9-]+)?\Z")  # where one may arrive with a word
 PAGE = Path(__file__).with_name("page")
+PATIENCE = 45.0  # seconds without a word to a browser that waits for a large file
 # Said here, and not asked of the system: on Windows another program may have changed what it says of .js, and the page stayed empty.
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 MAX_BODY, MAX_MESSAGE = 7_500_000, 4_000
@@ -674,7 +676,52 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.headers.get("Content-Type") != "application/octet-stream":
             raise MakerError(415, "not_a_file", "Send it as application/octet-stream.")
-        self._json(200, envelope(data=self.server.maker.brought.take_in(self.headers.get("X-File-Name"), self.headers.get("Content-Length"), self.rfile)))
+        done: queue.SimpleQueue[dict[str, Any] | BaseException] = queue.SimpleQueue()
+        coming = _Coming(self.rfile, self.headers.get("Content-Length"))
+
+        def takes() -> None:
+            try:
+                done.put(self.server.maker.brought.take_in(self.headers.get("X-File-Name"), self.headers.get("Content-Length"), coming))  # type: ignore[arg-type]
+            except BaseException as exc:  # noqa: BLE001 - it is raised again where somebody waits for it
+                done.put(exc)
+
+        threading.Thread(target=takes, name="maker-file", daemon=True).start()
+        while True:
+            try:
+                came = done.get(timeout=PATIENCE)
+                break
+            except queue.Empty:
+                if coming.left <= 0:  # before that the browser is still sending, and doesn't listen
+                    return self._slowly(done)
+        if isinstance(came, BaseException):
+            raise came
+        self._json(200, envelope(data=came))
+
+    def _slowly(self, done: queue.SimpleQueue[dict[str, Any] | BaseException]) -> None:
+        """Reading a large assembly takes minutes, and a browser gives up after five without a word. So the answer begins now, with
+        blanks, which mean nothing in JSON. The page looks at what is in it, and not at its number."""
+
+        self.close_connection = True
+        self.send_response(200)
+        for name, value in {**SAFE, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Connection": "close"}.items():
+            self.send_header(name, value)
+        self.end_headers()
+        while True:
+            try:
+                came = done.get(timeout=PATIENCE)
+                break
+            except queue.Empty:
+                self.wfile.write(b" ")
+                self.wfile.flush()
+        if isinstance(came, MakerError):
+            said = error_payload(came)
+            said["error"]["message"] = hosted.says(came)
+        elif isinstance(came, BaseException):
+            print(f"[open-maker] /api/files: {type(came).__name__}: {came}", file=sys.stderr, flush=True)
+            said = error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what."))
+        else:
+            said = envelope(data=came)
+        self.wfile.write(json.dumps(said, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
     def do_POST(self) -> None:  # noqa: N802
         maker, path = self.server.maker, self.path.split("?", 1)[0]
@@ -730,6 +777,18 @@ STRANGER = b"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="
 <h1>This browser isn't known yet</h1>
 <p>Open Maker answers only to you, and not to other users of this computer. It has to let each browser in once.</p>
 <p><b>Open the address that stands in the Terminal.</b> Or start Open Maker again: then it opens its page by itself. Your designs are as they were.</p></html>"""
+
+
+class _Coming:
+    """A file on its way here, and how much of it is still to come."""
+
+    def __init__(self, line: Any, length: str | None) -> None:
+        self._line, self.left = line, int(length) if length and length.isascii() and length.isdigit() else 0
+
+    def read(self, most: int) -> bytes:
+        piece = self._line.read(most)
+        self.left = self.left - len(piece) if piece else 0
+        return piece
 
 
 class Server(ThreadingHTTPServer):
