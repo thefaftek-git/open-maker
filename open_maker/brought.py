@@ -34,8 +34,8 @@ from urllib.parse import unquote
 
 from . import folder_for_ai as folder
 from . import hosted
-from .designs import Design, Designs, as_json, is_link, write
-from .engine import Files, picture, reading
+from .designs import Design, Designs, as_json, changed_at, is_link, write
+from .engine import CHANGED, Files, picture, reading
 from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
 from .spot import Picture
@@ -95,6 +95,11 @@ def files_of(design: Design) -> Files:
     """Where ``step("Robot.step")`` in a program of this design finds the parts. One that was added before they were kept is read now, once."""
 
     def find(name: str) -> Path:
+        if name.startswith(CHANGED):  # real parts with another shape, which lie beside the version that has them
+            there = changed_at(design.folder, name)
+            if there is None:
+                raise MakerError(404, "no_file", "The parts of this version that got another shape are no longer there. Draw it once more.")
+            return there
         have = [item for place in sorted((design.folder / "files").glob("*")) if place.is_dir() and (item := Item.kept(place)) and _is_step(item)]
         wanted = " ".join(name.split()).casefold()
         item = next((one for one in have if one.name == name), None) or next((one for one in have if wanted in (one.name.casefold(), PurePosixPath(one.name).stem.casefold())), None)

@@ -1,6 +1,6 @@
 """Runs one design's program inside its box, and writes the shape.
 
-It lies in a folder of its own because the program can read that folder. Put nothing beside it but ``real.py``, which is a part of it.
+It lies in a folder of its own because the program can read that folder. Put nothing beside it but ``real.py`` and ``reshape.py``, which are parts of it.
 """
 
 from __future__ import annotations
@@ -435,7 +435,9 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         real = isinstance(given, dict) and any(_with_real_ones(one["shape"] if isinstance(one, dict) else one) for one in given.values())
         if sizes is None and request.get("step") and not (_step_of_a_machine(given, request["step"], request["name"]) if real else _step(_named(given, request["name"]), request["step"])):
             raise ValueError("build123d could not write the STEP file")
-        result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts, "notes": files.notes() if files else []}
+        # Real parts that got another shape are kept beside the drawing, as exactly as those of the file are. Not while a slider moves.
+        changed = bool(files and parts and sizes is None and files.keep(str(Path(output).with_name("changed.real"))))
+        result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts, "notes": files.notes() if files else [], "changed": changed}
     except Exception as exc:  # Child sends a structured, parent-sanitised failure only.  # noqa: BLE001
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")

@@ -111,7 +111,7 @@ Some things that came out of it:
 | What a machine weighs, and where it balances | ✅ | ✅ |
 | Stress test | ✅ | ✅, for parts out of a STEP file |
 | Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅, for machines out of a STEP file |
-| Open a CAD file and change it | ✅ | Working on it |
+| Open a CAD file and change it | ✅ | ✅, [holes, lengths, flat sides and thickness of parts out of a STEP file](docs/reshaping.md) |
 | Files to cut flat parts, and a cut list | ✅ | ✅, for parts out of a STEP file |
 | Use it on your phone | ✅ | ✅, at [open-maker.app](https://open-maker.app/) |
 | Share it with a link | ✅ | Later |

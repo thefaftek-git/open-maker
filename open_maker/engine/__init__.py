@@ -10,6 +10,7 @@ draws nothing.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
@@ -29,6 +30,7 @@ class Drawing(NamedTuple):
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
+    changed: bytes = b""  # the parts of a STEP file that the program gave another shape, exactly, as the parts of a file are kept (box/real.py)
 
 
 class Rough(NamedTuple):
@@ -43,6 +45,12 @@ def never() -> bool:
 
 
 Files = Callable[[str], Path]  # for the name of a STEP file that a design has: where its parts lie
+
+CHANGED = "changed/"  # what a real part with another shape has in place of its file's name, with the checksum of what was kept behind it
+
+
+def changed_name(content: bytes) -> str:
+    return CHANGED + hashlib.sha256(content).hexdigest()[:20]
 
 
 def no_files(name: str) -> Path:

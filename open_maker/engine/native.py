@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ..parts.proven import together
-from . import Drawing, Files, Rough, never, no_files
+from . import CHANGED, Drawing, Files, Rough, changed_name, never, no_files
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
@@ -40,12 +40,13 @@ class Native:
         its = {name: files(name) for name in files_in(code)}  # the first time a large one is read here, which takes minutes. Nobody else has to wait for that
         with self._boxes.one() as box:
             said = _drawn(box, code, values, stopped, files=its)
+            changed = _changed(box, said)
             built, parts = together(box.stl, said["parts"]) if said.get("parts") else (proven(box.stl), ())
         sharp, notes = said.get("left_sharp"), built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
         notes = (*notes, *(str(one)[:900] for one in (said.get("notes") or [])[:8])) if isinstance(said.get("notes"), list) else notes
-        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts)
+        return Drawing(code, schema, values, built.triangles, built.stl, notes, parts, changed)
 
     def step(self, program: Any, sizes: Any, name: str, files: Files = no_files) -> bytes:
         code, _schema, values = _asked(program, sizes)
@@ -70,6 +71,22 @@ def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
     except OSError:
         return None
     return content if content.startswith(begins) and len(content) < MAX_STL_BYTES else None
+
+
+def _changed(box: Box, said: dict[str, Any]) -> bytes:
+    """The real parts that the program gave another shape, as the box left them. From here on they are called by their checksum, so nobody mistakes those of one drawing for those of another."""
+
+    if said.get("changed") is not True or not isinstance(said.get("parts"), list):
+        return b""
+    content = left_in_the_box(box.stl.with_name("changed.real"), b"PK")
+    if content is None:
+        raise MakerError(422, "not_drawn", "The parts that got another shape could not be kept.")
+    name = changed_name(content)
+    for part in said["parts"]:
+        for run in part.get("real") or [] if isinstance(part, dict) and isinstance(part.get("real"), list) else []:
+            if isinstance(run, dict) and run.get("file") == CHANGED:
+                run["file"] = name
+    return content
 
 
 def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, float]]:

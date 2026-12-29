@@ -61,7 +61,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .engine import Drawing
+from .engine import CHANGED, Drawing, changed_name
 from .engine.box import MAX_STL_BYTES
 from .engine.errors import MakerError
 from .engine.geometry import is_number, size_mm
@@ -136,6 +136,21 @@ def _read(folder: Path, *way: str) -> dict[str, Any]:
 
 
 REAL = "real.json"  # beside a version: where each part of a STEP file is in it
+_CHANGED = re.compile(re.escape(CHANGED) + r"[0-9a-f]{20}\Z")
+
+
+def changed_file(name: str) -> str:
+    """Beside a version: the real parts that its program gave another shape, as ``box/real.py`` kept them. ``name``: what stands in ``real.json`` in place of a file's name."""
+
+    if not _CHANGED.match(name):
+        raise MakerError(404, "no_file", "These parts are not known here.")
+    return f"changed-{name[len(CHANGED):]}.real"
+
+
+def changed_at(folder: Path, name: str) -> Path | None:
+    """Where they lie, in whichever version of this design."""
+
+    return next((one for one in sorted(folder.glob(f"*/{changed_file(name)}")) if one.is_file() and not is_link(one)), None)
 
 
 @dataclass(frozen=True)
@@ -900,6 +915,15 @@ class Designs:
             design.unsaved = {one: change for one, change in design.unsaved.items() if one != str(number)} | ({str(number): {"sizes": sizes, "bent": bent}} if sizes or bent else {})
             self._save(design)
 
+    def _keep_changed(self, design: Design, folder: Path, drawn: Drawing) -> None:
+        """Real parts with another shape lie beside the version that has them. One that was only bent or moved takes them along from where they are."""
+
+        for name in sorted({run["file"] for part in drawn.parts for run in part.real if str(run.get("file", "")).startswith(CHANGED)}):
+            if drawn.changed and changed_name(drawn.changed) == name:
+                write(folder / changed_file(name), drawn.changed)
+            elif (there := changed_at(design.folder, name)) is not None:
+                write(folder / changed_file(name), there.read_bytes())
+
     @writes
     def add(self, design: Design, drawn: Drawing, why: str, bent: dict[str, float] | None = None, saves: int = 0) -> Version:
         """``bent``: its joints as somebody left them. ``saves``: the version whose changes by hand it holds, so that they wait no longer."""
@@ -915,6 +939,7 @@ class Designs:
             write(folder / "part.stl", drawn.stl)
             if any(part.real for part in drawn.parts):
                 write(folder / REAL, json.dumps({part.name: list(part.real) for part in drawn.parts}, ensure_ascii=False))
+                self._keep_changed(design, folder, drawn)
             write(folder / "version.json", as_json(about))
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number
