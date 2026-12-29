@@ -120,7 +120,7 @@ def test_what_is_kept_lies_on_the_disk_before_it_gets_its_name(tmp_path: Path, m
 
 
 # These write what can be made again, or into a folder that is gone in a moment.
-MAY_WRITE_BY_THEMSELVES = {"system.py", "ours.py", "plugins.py", "update_windows.py", "updates.py", "ai/agent.py", "ai/codex.py", "engine/box.py", "engine/box_windows.py", "engine/cutting.py", "engine/reading.py", "engine/strain.py"}
+MAY_WRITE_BY_THEMSELVES = {"system.py", "ours.py", "plugins.py", "update_windows.py", "updates.py", "ai/agent.py", "ai/codex.py", "engine/box.py", "engine/box_windows.py", "engine/cutting.py", "engine/reading.py", "engine/motion.py", "engine/strain.py"}
 
 
 def test_whoever_keeps_something_does_it_in_the_one_way() -> None:

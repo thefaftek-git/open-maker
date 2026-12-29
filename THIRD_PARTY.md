@@ -21,6 +21,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [cadquery-ocp-proxy](https://pypi.org/project/cadquery-ocp-proxy/) | 7.9.3.1.1 | Apache Software License |
 | [certifi](https://pypi.org/project/certifi/) | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | [charset-normalizer](https://pypi.org/project/charset-normalizer/) | 3.5.3 | MIT |
+| [coacd](https://pypi.org/project/coacd/) | 1.0.14 | MIT; holds OpenVDB and CDT (MPL-2.0) and others |
 | [colorama](https://pypi.org/project/colorama/) | 0.4.6 | BSD-3-Clause. Only on Windows |
 | [docstring-parser](https://pypi.org/project/docstring-parser/) | 0.18.0 | MIT License |
 | [executing](https://pypi.org/project/executing/) | 2.3.0 | MIT License |
@@ -38,6 +39,7 @@ The drawing itself is done by [Open CASCADE Technology](https://github.com/Open-
 | [lib3mf](https://pypi.org/project/lib3mf/) | 2.5.0 | BSD License |
 | [matplotlib-inline](https://pypi.org/project/matplotlib-inline/) | 0.2.2 | BSD-3-Clause |
 | [mpmath](https://pypi.org/project/mpmath/) | 1.3.0 | BSD License |
+| [mujoco-core](https://pypi.org/project/mujoco-core/) | 4.2.0 | Apache-2.0; holds what its file `LICENSES_THIRD_PARTY.md` names, such as Eigen (MPL-2.0), Abseil (Apache-2.0) and Qhull |
 | [numpy](https://pypi.org/project/numpy/) | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; holds OpenBLAS (BSD-3-Clause) and libgfortran (GPL-3.0 with the runtime exception), and on Windows a runtime file by Microsoft |
 | [ocp-gordon](https://pypi.org/project/ocp-gordon/) | 0.2.2 | Apache-2.0 |
 | [ocpsvg](https://pypi.org/project/ocpsvg/) | 0.6.0 | Apache-2.0 |
