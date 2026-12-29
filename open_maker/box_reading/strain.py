@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import sys
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
+os.environ["OPENBLAS_NUM_THREADS"] = "1"  # more of them only wait for each other here, and warm the computer
+import numpy as np  # noqa: E402
 
 EDGES = ((0, 1), (1, 2), (0, 2), (0, 3), (2, 3), (1, 3))  # which corners the six points in the middle lie between
 A, B = (5 + 3 * 5**0.5) / 20, (5 - 5**0.5) / 20
@@ -259,7 +261,7 @@ class Solver:
         only pulled, and then never does. By the way of Lanczos: each step adds one direction, and the largest value among them settles soon."""
 
         softer = -(self.basis.T @ pressed @ self.basis).tocsr()
-        way = self.solve(softer @ self.solve(np.random.default_rng(1).normal(size=self.k.shape[0]), 1e-6), 1e-6)
+        way = self.solve(softer @ self.solve(np.random.default_rng(1).normal(size=self.k.shape[0]), 1e-4), 1e-4)
         ways, stiff, largest = [], [], []
         table = np.zeros((BOW_STEPS, BOW_STEPS))
         for step in range(BOW_STEPS):
@@ -274,7 +276,7 @@ class Solver:
             largest.append(float(np.linalg.eigvalsh(table[: step + 1, : step + 1])[-1]))
             if step >= 8 and (abs(largest[-1] - largest[-4]) < 0.002 * abs(largest[-1]) or (step >= 14 and largest[-1] < SOFTEST)):
                 break
-            way = self.solve(right, 1e-7)
+            way = self.solve(right, 1e-5)
             for _ in range(2):  # twice, or what is rounded off comes back
                 for one, its in zip(ways, stiff, strict=True):
                     way = way - one * float(its @ way)
