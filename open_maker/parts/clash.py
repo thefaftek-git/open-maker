@@ -196,20 +196,32 @@ class _Exact:
         return [((int(a), int(b)), way) for a, b, way in zip(one[meets], other[meets], between[meets], strict=True)]
 
     def _once_more(self, jobs: dict[Any, tuple[tuple[int, int], np.ndarray, Look | None]]) -> None:
-        """What a joint runs into has to be there a hair further on as well."""
+        """What a joint runs into has to be there a hair further on as well. And where the kernel gave no answer, it may have one there."""
 
         asks = {}
         for key, (pair, _, look) in jobs.items():
-            if look and pair not in self.sure and (common := self.known[key]) and common[0] >= LEAST_MM3:
+            common = self.known[key]
+            if look and (common is None or (pair not in self.sure and common[0] >= LEAST_MM3)):
                 a, b = (self.pieces[at] for at in pair)
                 for by in HAIRS:
                     stands = look(by)
                     asks[key, by] = (pair, np.linalg.inv(stands[a.whose] @ a.at) @ stands[b.whose] @ b.at, look)
         if not asks:
             return
-        gone = {key: common for (key, _), common in self._ask(asks).items() if common and common[0] < LEAST_MM3}
-        self.known |= gone
-        self.sure |= {jobs[key][0] for key, _ in asks if key not in gone}
+        beside: dict[Any, list[tuple[float, ...]]] = {key: [] for key, _ in asks}
+        for (key, _), common in self._ask(asks).items():
+            if common is not None:
+                beside[key].append(common)
+        for key, answers in beside.items():
+            least = min(answers, key=lambda common: common[0], default=None)
+            if self.known[key] is None:
+                if least is None or len(answers) < 2:
+                    continue  # one answer beside none is not enough to go by
+                self.known[key] = least
+            elif least is not None and least[0] < LEAST_MM3:
+                self.known[key] = least
+            if self.known[key][0] >= LEAST_MM3:
+                self.sure.add(jobs[key][0])
 
     def _ask(self, jobs: dict[Any, tuple[tuple[int, int], np.ndarray, Look | None]]) -> dict[Any, tuple[float, ...] | None]:
         asked, keys, found = [], [], {}

@@ -435,3 +435,36 @@ def test_what_is_there_at_one_place_alone_is_no_hit(engine: Native, made: tuple[
     row = checked(designs, design, designs.add(design, drawn(engine, design, f'return {{"Frame": rig.without("Arm"), "Arm": {{"shape": rig.only("Arm"), "on": "Frame", {JOINT}}}}}'), "x"))["Arm moves"]
     assert float(re.search(r"free until ([\d.]+)°", row["says"])[1]) == pytest.approx(77.8, abs=1) and "Pivot pin" not in row["says"]  # type: ignore[index]
     assert len(asked) > 1
+
+
+@pytest.mark.parametrize(
+    ("answers", "unsure", "mm3"),
+    [
+        ([None, 0.0, 0.0, 0.0], False, None),  # no answer at one single place: it is free beside it
+        ([None, 9.0, 8.0, 9.5], False, 8.0),  # and here it isn't
+        ([None, None, 0.0, 0.0], False, None),
+        ([None, None, None, 0.0], True, None),  # one answer is not enough to go by
+        ([None, None, None, None], True, None),
+        ([9.0, 9.0, 0.0, 9.0], False, None),  # wrong at one place alone, as before
+        ([9.0, 9.0, 8.0, None], False, 9.0),
+    ],
+)
+def test_a_place_without_an_answer_is_asked_for_again_a_hair_beside_it(monkeypatch, answers, unsure, mm3):
+    from open_maker.parts import clash
+
+    box = np.array([[[0, 0, 0], [10, 0, 0], [0, 10, 10]]], dtype=float)
+    pieces = [clash.Piece(whose, name, box, np.zeros(3), np.full(3, 10.0), np.eye(4), "a.step", whose) for whose, name in enumerate("ab")]
+    exact = clash._Exact(pieces, lambda name: name)
+    left = list(answers)
+    monkeypatch.setattr(clash.reading, "common_volumes", lambda files, asked: [None if (one := left.pop(0)) is None else (one, 1.0, 2.0, 3.0) for _ in asked])
+
+    def look(by):
+        stands = np.stack([np.eye(4), np.eye(4)])
+        stands[1, 0, 3] = 5 + by
+        return stands
+
+    [found] = exact.each([(look, np.stack([np.eye(4), np.eye(4)]))])
+
+    assert bool(exact.unsure) is unsure
+    assert found == ({} if mm3 is None else {(0, 1): mm3})
+    assert not left
