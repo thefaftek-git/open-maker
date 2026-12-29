@@ -44,8 +44,10 @@ def standing(one: np.ndarray, other: np.ndarray) -> tuple[Standing, ...]:
 
 def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
     lines = rays.shared(one, other, axis)
-    if lines is None:
-        return Standing(0, 0, 0)
+    return _on_lines(one, other, lines) if lines else Standing(0, 0, 0)
+
+
+def _on_lines(one: np.ndarray, other: np.ndarray, lines: rays.Lines) -> Standing:
     ends = []
     for corners in (one, other):
         inside, first, last = rays.through(corners, lines), np.full(len(lines.u) * len(lines.v), np.inf), np.full(len(lines.u) * len(lines.v), -np.inf)
@@ -58,7 +60,21 @@ def _along(one: np.ndarray, other: np.ndarray, axis: int) -> Standing:
 
 
 def pairs(corners: Sequence[np.ndarray]) -> Pairs:
-    return {(one, other): standing(corners[one], corners[other]) for one in range(len(corners)) for other in range(one + 1, len(corners))}
+    """Of each part only the triangles that lie over the other one are looked at: a machine may have half a million of them in its frame."""
+
+    ends = [(one.min(axis=1), one.max(axis=1)) for one in corners]
+    boxes = [(low.min(axis=0), high.max(axis=0)) for low, high in ends]
+
+    def over(at: int, lines: rays.Lines) -> np.ndarray:
+        low, high = ends[at]
+        a, b = rays.ACROSS[lines.axis]
+        return corners[at][(high[:, a] >= lines.u[0]) & (low[:, a] <= lines.u[-1]) & (high[:, b] >= lines.v[0]) & (low[:, b] <= lines.v[-1])]
+
+    def along(one: int, other: int, axis: int) -> Standing:
+        lines = rays.grid(axis, np.maximum(boxes[one][0], boxes[other][0]), np.minimum(boxes[one][1], boxes[other][1]))
+        return _on_lines(over(one, lines), over(other, lines), lines) if lines else Standing(0, 0, 0)
+
+    return {(one, other): tuple(along(one, other, axis) for axis in range(3)) for one in range(len(corners)) for other in range(one + 1, len(corners))}
 
 
 def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
@@ -71,11 +87,11 @@ def _ahead(how: Pairs, one: int, other: int, way: str) -> tuple[float, float]:
     return (ahead if ahead > max(A_LITTLE * stand.common, 0.5) else 0.0), stand.common - ahead
 
 
-def best_way(how: Pairs, corners: Sequence[np.ndarray], one: int, others: Sequence[int], wanted: str | None = None) -> tuple[str, float]:
+def best_way(how: Pairs, boxes: Sequence[tuple[np.ndarray, np.ndarray]], one: int, others: Sequence[int], wanted: str | None = None) -> tuple[str, float]:
     """The direction in which ``one`` comes off the ``others``, and how much is in its way there. ``wanted``: what its program says."""
 
-    low, high = rays.box_of(corners[one])
-    from_them = (low + high) / 2 - np.mean([np.mean(rays.box_of(corners[other]), axis=0) for other in others], axis=0)
+    low, high = boxes[one]
+    from_them = (low + high) / 2 - np.mean([np.mean(boxes[other], axis=0) for other in others], axis=0)
     from_them = from_them / max(float(np.linalg.norm(from_them)), 1e-9)
     found = []
     for way, step in WAYS.items():
@@ -100,7 +116,7 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
     while held := [one for one in sorted(left - {stays}) if any((min(one, other), max(one, other)) in near for other in left - {one})]:
         # What still carries another one waits until that is off.
         held = [one for one in held if not carried(parts, one) & left - {one}] or held
-        ways |= {one: best_way(how, corners, one, sorted(left - {one}), _wanted(parts[one])) for one in held}
+        ways |= {one: best_way(how, boxes, one, sorted(left - {one}), _wanted(parts[one])) for one in held}
         # Of those that are free the highest goes first. If none is, the one with the least in its way.
         one = min(held, key=lambda one: (ways[one][1], -boxes[one][1][2], one))
         way = ways[one][0]

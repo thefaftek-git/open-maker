@@ -22,7 +22,7 @@ class Measured(NamedTuple):
     fits: dict[tuple[int, int], fit.Fit]  # only of parts that have something to do with each other
     opens: list[tuple[dict[str, Any], str | None] | None]  # how each one is moved, and what it runs into
     bends: list[tuple[str, str, float] | None]  # of each one with a joint: what runs into what, and at how many degrees
-    how: apart.Pairs  # how each two of them stand to each other
+    how: apart.Pairs  # how each two of them stand to each other. Of a whole machine only once somebody asks: see ``with_how``
 
 
 def measure(parts: Sequence[Part]) -> Measured:
@@ -30,15 +30,27 @@ def measure(parts: Sequence[Part]) -> Measured:
     if any(part.is_real for part in parts):  # a whole machine: whether its parts run into each other takes minutes, and is asked for by itself (clash.py)
         opens = [(apart.moves_when_opened(part), None) if part.opens else None for part in parts]
         return Measured(corners, apart.steps_outwards(parts, corners), {}, opens, [None] * len(parts), {})
-    how, fits = apart.pairs(corners), {}
+    how, fits, boxes = apart.pairs(corners), {}, [rays.box_of(one) for one in corners]
     for one, other in how:
-        way = apart.best_way(how, corners, other, [one])[0]
+        way = apart.best_way(how, boxes, other, [one])[0]
         found = fit.between(corners[one], corners[other], np.array(WAYS[way], dtype=np.float64))
         if found.nearest_mm is not None:
             fits[one, other] = found
     opens = [apart.opening(parts, corners, at) if part.opens else None for at, part in enumerate(parts)]
     bends = [apart.bending(parts, corners, at) if part.bends else None for at, part in enumerate(parts)]
     return Measured(corners, apart.steps(parts, corners, how, fits), fits, opens, bends, how)
+
+
+_asking = threading.Lock()
+
+
+def with_how(measured: Measured) -> Measured:
+    """How the parts of a whole machine stand to each other takes some seconds, and only its steps need it."""
+
+    with _asking:
+        if not measured.how:
+            measured.how.update(apart.pairs(measured.corners))
+    return measured
 
 
 def in_the_air(measured: Measured, at: int) -> bool:

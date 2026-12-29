@@ -17,11 +17,11 @@ from open_maker.engine import Drawing
 from open_maker.engine.errors import MakerError
 from open_maker.engine.program import params_for, validate_source
 from open_maker.parts import apart, rays
-from open_maker.parts.measure import Measured, measure
+from open_maker.parts.measure import Measured, measure, with_how
 from open_maker.parts.named import WAYS, Part
 from open_maker.parts.proven import together
 from open_maker.server import Maker
-from open_maker.steps import order
+from open_maker.steps import order, page
 from open_maker.steps.said import read
 from open_maker.turn import Turn
 
@@ -145,7 +145,7 @@ def test_many_parts_go_in_as_a_hand_could_do_it(engine: tuple[tuple[Part, ...], 
     for step in order.placed(order.worked_out(parts, measured), parts, measured)[1:]:
         for one in step["parts"]:
             way = next(way for way, to in WAYS.items() if np.dot(to, step["from"]) > 0)
-            assert apart.best_way(measured.how, measured.corners, one, there, way) == (way, 0)  # nothing is in its way
+            assert apart.best_way(measured.how, boxes, one, there, way) == (way, 0)  # nothing is in its way
             assert any((min(one, other), max(one, other)) in measured.fits for other in there)  # and something holds it when it is there
             for other in there:  # it begins beside the design, and not in it
                 low, high = boxes[one][0] + step["from"], boxes[one][1] + step["from"]
@@ -157,6 +157,38 @@ def test_many_parts_go_in_as_a_hand_could_do_it(engine: tuple[tuple[Part, ...], 
 def test_what_sits_on_a_part_comes_after_it() -> None:
     parts = crane()
     assert [names for names, _ in in_order(parts, measure(parts))] == [["Foot"], ["Mast"], ["Boom"], ["Hook"]]
+
+
+def machine() -> tuple[Part, ...]:
+    """As from a STEP file: how its parts stand to each other isn't worked out until somebody asks."""
+
+    painted = {"painted": (("grey", 12),)}
+    cord = {"through": [("Foot", (5.0, 5.0, 10.0)), ("Boom", (5.0, 5.0, 60.0))], "stretches": 0}
+    return tuple(part._replace(**painted) for part in crane()) + (Part("Cord", box_of((4, 4, 10), (6, 6, 60)), cord=cord),)
+
+
+def test_the_parts_of_a_step_file_go_together_too_and_cords_come_after_what_holds_them() -> None:
+    parts = machine()
+    measured = measure(parts)
+    assert parts[0].is_real and not measured.how  # it takes a while with a whole machine, and only the steps need it
+    names = [names for names, _ in in_order(parts, with_how(measured))]
+    assert sorted(name for some in names for name in some) == sorted(part.name for part in parts)
+    assert names[0] == ["Foot"] and names.index(["Cord"]) > names.index(["Boom"]) > names.index(["Mast"])
+    assert with_how(measured) is measured
+
+
+def test_what_the_page_asks_for_and_what_an_ai_says_work_for_a_step_file(maker: Maker, monkeypatch: pytest.MonkeyPatch) -> None:
+    parts, turn = machine(), turn_on(maker, crane())
+    version = turn.design.versions[-1]["number"]
+    monkeypatch.setattr("open_maker.steps.page.of", lambda *_: parts)
+    kind, body, _ = page.answer(maker.designs, f"/api/designs/{turn.design.id}/{version}/steps") or ("", b"{}", {})
+    steps = json.loads(body)["data"]["steps"]
+    assert kind.startswith("application/json") and sorted(one for step in steps for one in step["parts"]) == list(range(len(parts)))
+
+
+def test_only_the_triangles_over_each_other_are_looked_at_and_that_changes_nothing(engine: tuple[tuple[Part, ...], Measured]) -> None:
+    corners = engine[1].corners
+    assert all(found == apart.standing(corners[one], corners[other]) for (one, other), found in apart.pairs(corners).items())
 
 
 def test_steps_of_an_older_version_fit_to_what_the_design_is_now() -> None:
