@@ -10,6 +10,7 @@ import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { StressCard, useStress } from "../stress";
+import { SafetyCard, useSafety } from "../safety";
 import { SumsCard, useSums } from "../sums";
 import { TimeLine, TrialsCard, useTrials } from "../trials";
 import { useTryIt } from "../tryit";
@@ -80,12 +81,14 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const stress = useStress(built, parts, rests);
   const trials = useTrials(built, parts, rests);
   const sums = useSums(built, rests);
+  const safety = useSafety(built, rests);
   const putTogether = (open: boolean) => {
     reset();
     weight?.show(false);
     stress?.show(false);
     trials?.show(false);
     sums?.show(false);
+    safety?.show(false);
     steps?.show(open);
   };
   const weigh = (open: boolean) => {
@@ -93,6 +96,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     stress?.show(false);
     trials?.show(false);
     sums?.show(false);
+    safety?.show(false);
     weight?.show(open);
   };
   const test = (open: boolean) => {
@@ -101,6 +105,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     weight?.show(false);
     trials?.show(false);
     sums?.show(false);
+    safety?.show(false);
     stress?.show(open);
   };
   const tryOut = (open: boolean) => {
@@ -109,6 +114,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     weight?.show(false);
     stress?.show(false);
     sums?.show(false);
+    safety?.show(false);
     trials?.show(open);
     setUnfolded(false);
   };
@@ -117,7 +123,15 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     weight?.show(false);
     stress?.show(false);
     trials?.show(false);
+    safety?.show(false);
     sums?.show(open);
+  };
+  const lookSafe = (open: boolean) => {
+    weight?.show(false);
+    stress?.show(false);
+    trials?.show(false);
+    sums?.show(false);
+    safety?.show(open);
   };
   const [picking, setPicking] = useState(false);
   const aside = roomToPick(picking, window.innerWidth);
@@ -127,7 +141,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const inCard = parts && tries ? { ...parts, folded: !unfolded, fold: (folded: boolean) => setUnfolded(!folded) } : parts;
   const usual = parts && !parts.folded ? beside.room : free;
   const withParts = inCard && !inCard.folded ? beside.room : free;
-  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open || trials?.open || sums?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
+  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open || trials?.open || sums?.open || safety?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
   const trying = useTryIt(built, { seen, room: { ...around, usual: tries ? usual : undefined, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, known: weight?.known, rests: !onAsk, onAsk });
   const { room } = trying;
   const playing = trials && trials.parts !== parts && !steps?.open ? trials.run : null; // also while the design goes back to where it stood
@@ -139,6 +153,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
       { name: "Try it", says: "How it moves, and what happens", icon: "play", open: trials.open, onOpen: () => tryOut(!trials.open) },
     ] satisfies Finding[] : []),
     ...(sums && (weight || sums.any || sums.open) ? [{ name: "Work it out", says: "Numbers to move, and what comes of them", icon: "sums", open: sums.open, onOpen: () => workOut(!sums.open) } satisfies Finding] : []),
+    ...(safety && (weight || safety.any || safety.open) ? [{ name: "Safety", says: "What could hurt somebody", icon: "safety", open: safety.open, onOpen: () => lookSafe(!safety.open) } satisfies Finding] : []),
   ];
 
   return (
@@ -148,7 +163,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : trials?.open ? <TrialsCard trials={trials} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => tryOut(false)} /> : sums?.open ? <SumsCard sums={sums} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => workOut(false)} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : trials?.open ? <TrialsCard trials={trials} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => tryOut(false)} /> : sums?.open ? <SumsCard sums={sums} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => workOut(false)} /> : safety?.open ? <SafetyCard safety={safety} version={version ?? 0} right={free.right} rests={rests} names={parts?.list.map(({ name }) => name) ?? []} lit={parts?.lit ?? null} onLight={(at) => parts?.light(at)} onAsk={forSteps.onAsk} onClose={() => lookSafe(false)} /> : null}
       {steps?.open ? null : inCard && !beside.none ? <PartsCard parts={inCard} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} plays={tries || playing !== null} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>

@@ -1,0 +1,14 @@
+/* What could hurt somebody. The card around it is that of the steps. */
+.safety > .found { display: grid; align-content: start; gap: var(--x12); min-height: 0; padding: 0 var(--x16) calc(var(--tool) + 4 * var(--x8)); overflow-y: auto; scrollbar-width: thin; font-size: var(--text); overflow-wrap: anywhere; }
+.safety .first-look { padding: var(--x8) var(--x12); border-radius: var(--r-tile); background: var(--over); }
+.safety :is(.soft, .older) { color: var(--soft); }
+.safety .found > ul { display: grid; gap: var(--x16); }
+.safety .found > ul > li { display: grid; gap: var(--x4); padding-left: var(--x12); border-left: 3px solid var(--line); }
+.safety .found > ul > li[data-bad="serious"], .safety .found > ul > li[data-bad="deadly"] { border-left-color: var(--red); }
+.safety .found > ul > li:is([data-answer="designed_out"], [data-answer="guarded"]) { border-left-color: var(--olive); }
+.safety .found > ul > li > b { font-weight: 500; line-height: 1.4; }
+.safety .marks { display: flex; flex-wrap: wrap; gap: var(--x4) var(--x12); color: var(--soft); font-size: var(--text-small); }
+.safety .marks > em { font-style: normal; }
+.safety li:is([data-answer="open"], [data-answer="warned"]):not([data-bad="minor"]) .marks > em:last-child { color: var(--red); }
+.safety .does { display: flex; flex-wrap: wrap; gap: var(--x4) var(--x12); }
+.safety .tested { padding-left: var(--x16); list-style: disc; }

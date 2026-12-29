@@ -32,6 +32,7 @@ from .made import tool as materials_tool
 from .parts import named
 from .parts import turn as parts
 from .plugins import Plugins
+from .safety import tool as safety_tool
 from .scene import says as scenes
 from .spot import Picture, Spot
 from .steps import tool as steps_tool
@@ -145,6 +146,7 @@ TOOLS: list[dict[str, Any]] = [
     stress_tool.TOOL,
     trying_tool.TOOL,
     sums_tool.TOOL,
+    safety_tool.TOOL,
 ]
 
 
@@ -329,7 +331,7 @@ class Turn:
                 return Answer("Not done: the person pressed Stop.", failed=True)
             if self.over:
                 return Answer(self.over, failed=True)
-            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials, "cut_list": self._cut_list, "stress_test": self._stress_test, "try_out": self._try_out, "work_out": self._work_out}.get(name)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials, "cut_list": self._cut_list, "stress_test": self._stress_test, "try_out": self._try_out, "work_out": self._work_out, "safety_check": self._safety_check}.get(name)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -545,6 +547,15 @@ class Turn:
         self.line("Trying it out", "now")
         try:
             says, line = trying_tool.use(self.designs, self.design, version, given)
+        except MakerError as exc:  # no failed attempt at drawing
+            return Answer(str(exc), failed=True)
+        self.line(line, "done")
+        return Answer(says)
+
+    def _safety_check(self, given: dict[str, Any]) -> Answer:
+        version = self._shown()
+        try:
+            says, line = safety_tool.use(self.designs, self.design, version, given)
         except MakerError as exc:  # no failed attempt at drawing
             return Answer(str(exc), failed=True)
         self.line(line, "done")

@@ -46,6 +46,7 @@ from .parts import page as several
 from .parts import turn as parts
 from .plugins import Plugins
 from .roots import FIRST, Roots
+from .safety import page as safety
 from .scene import says as scenes
 from .scene.plays import Plays
 from .settings import Settings
@@ -641,7 +642,7 @@ class Handler(BaseHTTPRequestHandler):
             name = files.file_name(design.title, version.number, found[3])
             colours = {"Open_Maker_Parts": quote(json.dumps(whose))} if whose else {}  # so that the small picture knows which colour goes where
             self._send(200, kind, content, **colours, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
-        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path) or made.answer(maker.designs, path) or cut.answer(maker.designs, path) or strength.answer(maker.designs, path) or trying.answer(maker.designs, path) or sums.answer(maker.designs, path):
+        elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path) or made.answer(maker.designs, path) or cut.answer(maker.designs, path) or strength.answer(maker.designs, path) or trying.answer(maker.designs, path) or sums.answer(maker.designs, path) or safety.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":
             raise MakerError(404, "not_found", "Open Maker has no such address.")

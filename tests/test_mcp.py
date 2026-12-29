@@ -72,7 +72,7 @@ def design_of(said: str) -> str:
 def test_what_every_agent_reads_is_short_enough_and_names_the_tools() -> None:
     assert len(ABOUT) < 2000
     names = {tool["name"] for tool in TOOLS}
-    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "steps", "materials", "cut_list", "stress_test", "try_out", "work_out", "open_window"}
+    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "steps", "materials", "cut_list", "stress_test", "try_out", "work_out", "safety_check", "open_window"}
     assert {"how_to_draw", "draw", "read_design", "open_window"} <= {word for word in names if f"`{word}`" in ABOUT}
     page = how_to_draw()
     assert "def build(p):" in page and "You are not in Open Maker's window" in page and "# How to work" in page
@@ -84,7 +84,7 @@ def test_each_tool_says_what_it_does_to_a_design() -> None:
     hints = {tool["name"]: tool["annotations"] for tool in TOOLS}
     assert all(tool["title"] and tool["title"] == hints[tool["name"]]["title"] and len(tool["name"]) <= 64 for tool in TOOLS)
     assert {name for name, hint in hints.items() if hint["readOnlyHint"]} == {"how_to_draw", "list_designs", "read_design", "look", "check", "read_plugin", "cut_list"}
-    assert {name for name, hint in hints.items() if hint["destructiveHint"]} == {"filaments", "in_use", "steps", "materials", "stress_test", "try_out", "work_out"}  # what was there before is gone
+    assert {name for name, hint in hints.items() if hint["destructiveHint"]} == {"filaments", "in_use", "steps", "materials", "stress_test", "try_out", "work_out", "safety_check"}  # what was there before is gone
 
 
 @pytest.mark.parametrize(("client", "called"), [({"name": "claude-code", "title": "Claude Code"}, "Claude Code"), ({"name": "local-agent-mode-plugin:open-maker:open-maker"}, "Claude"), ({"name": "codex"}, "codex"), ({}, ""), ({"name": 3}, "")])
