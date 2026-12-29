@@ -155,7 +155,7 @@ describe("the list", () => {
   const names = ["Foot", "Post", "Knob", "Sole"];
   const card = (version: number | null, steps = STEPS) => {
     const [onAsk, onClose, walk] = [vi.fn(), vi.fn(), new Walk(steps, true)];
-    const { rerender } = render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version }, trouble: "", version: 3, names, walk, parts: {} as Parts }} right={0} rests={false} onClose={onClose} title="Lamp" filament={() => undefined} onAsk={onAsk} />);
+    const { rerender } = render(<StepsCard steps={{ open: true, show: vi.fn(), said: { steps, version }, trouble: "", version: 3, names, walk, parts: {} as Parts, wired: null }} right={0} rests={false} onClose={onClose} title="Lamp" filament={() => undefined} onAsk={onAsk} />);
     return { onAsk, onClose, walk, rerender };
   };
 

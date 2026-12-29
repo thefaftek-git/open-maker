@@ -5,6 +5,7 @@ import { said as inWords } from "../state";
 import { useReducedMotion } from "../viewer/motion";
 import { stepsOf, type Said } from "./said";
 import { Walk } from "./walk";
+import type { Wired } from "./Wires";
 
 export interface Steps {
   open: boolean;
@@ -18,6 +19,8 @@ export interface Steps {
   walk: Walk | null;
   /** The parts as the 3D view shows them meanwhile. */
   parts: Parts;
+  /** The wires for the 3D view, while the steps are open and somebody has said some. */
+  wired: Wired | null;
 }
 
 const NONE: ReadonlySet<number> = new Set();
@@ -49,12 +52,13 @@ export function useSteps(built: BuiltRevision | null, parts: Parts | null, rests
     else walk?.leave();
     return () => walk?.stop();
   }, [open, walk]);
+  const wired = useMemo(() => (open && walk && said?.wiring?.length ? { wires: said.wiring, walk } : null), [open, walk, said]);
   const inside = useWalk(walk, (one) => one.seen > 0, false);
   const lit = useWalk(walk, (one) => one.holds, null);
   if (!parts || !built) return null;
 
   return {
-    open, said, walk,
+    open, said, walk, wired,
     show: (yes) => setOpenIn(yes ? built.kind : null),
     trouble: found && found.revision === revision ? found.trouble : "",
     version: built.of?.number ?? 0,

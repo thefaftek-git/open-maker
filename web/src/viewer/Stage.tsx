@@ -120,7 +120,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={(playing ? trials?.parts : steps?.parts) ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown} trial={playing}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={(playing ? trials?.parts : steps?.parts) ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown} trial={playing} wired={steps?.wired}>
         {spot.probe}
         {trying.scene}
       </View>

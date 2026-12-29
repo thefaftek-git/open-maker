@@ -1,4 +1,4 @@
-"""How a design is put together: what an AI may say about it, and the order that is worked out when none has said anything."""
+"""How a design is put together: what an AI may say about it, the order that is worked out when none has said anything, and how it is wired."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from open_maker.parts.measure import Measured, measure, with_how
 from open_maker.parts.named import WAYS, Part
 from open_maker.parts.proven import together
 from open_maker.server import Maker
-from open_maker.steps import order, page
+from open_maker.steps import order, page, wires
 from open_maker.steps.said import read
 from open_maker.turn import Turn
 
@@ -29,6 +29,12 @@ SCREWS = {"what": "Screw", "size": "M3 × 12", "number": 4}
 BOX = {"do": "put", "parts": ["Box"], "says": "Stand the box on the table."}
 LID = {"do": "put", "parts": ["Lid"], "from": {"up": 40}, "says": "Lay the lid on it."}
 SHUT = {"do": "fasten", "parts": ["Lid"], "says": "Screw it down.", "careful": "Not too tight.", "needs": [SCREWS, {"what": "Hex key", "tool": True}]}
+
+# A lamp in a box: the battery lies in the box, and the switch and the light sit in the lid.
+RED = {"from": {"what": "Battery +", "part": "box", "at": [5, 5, 5]}, "to": {"what": "Switch, in", "part": "Lid", "at": [20, 20, 31]}, "wire": "22 AWG red", "through": [[5, 5, 28]]}
+BLACK = {"from": "Battery −", "to": {"what": "Light −", "part": "Lid"}, "wire": "22 AWG black", "says": "Leave a loop so that the lid can open."}
+ROUND = {"from": {"what": "Switch, out", "at": [0, 0, 0]}, "to": {"what": "Light +", "at": [0, 0, 0]}, "wire": "22 awg  RED", "colour": "#C0392B", "through": [[0, 0, -100], [0, 0, 100], [0, 0, -100], [0, 0, 100]]}
+ROOM = (np.zeros(3), np.array([40.0, 40.0, 33.0]))
 
 
 def turn_on(maker: Maker, parts: tuple[Part, ...]) -> Turn:
@@ -122,6 +128,103 @@ def test_steps_that_are_wrong_are_no_failed_attempt_at_drawing(ask: Ask, maker: 
     block = turn_on(maker, (Part("Block", box_of((0, 0, 0), (9, 9, 9))),))
     assert "in one part" in block.use("steps", {"steps": [BOX]}).text
     assert ask(f"/api/designs/{block.design.id}/1/steps")[0] == 404
+
+
+# How it is wired
+
+
+def test_wires_are_read_with_care_and_measured_along_their_way() -> None:
+    red, black, round_about, cut = wires.read([RED, BLACK, ROUND, {**RED, "spare": 0, "color": " #2e86c1 "}], ["Box", "Lid"], ROOM)
+    assert red == {"from": {"what": "Battery +", "part": "Box", "at": [5.0, 5.0, 5.0]}, "to": {"what": "Switch, in", "part": "Lid", "at": [20.0, 20.0, 31.0]}, "wire": "22 AWG red", "colour": None, "through": [[5.0, 5.0, 28.0]], "says": "", "spare": None}
+    assert black["from"] == {"what": "Battery −", "part": "", "at": None} and black["says"].startswith("Leave a loop") and (round_about["wire"], round_about["colour"], cut["colour"]) == ("22 awg RED", "#c0392b", "#2e86c1")
+    way = 23 + 459**0.5
+    assert wires.length_of(red) == round(way + 50, 1)  # a short wire still gets enough to strip and fasten
+    assert wires.length_of(round_about) == 880  # and a long one a tenth more
+    assert wires.length_of(cut) == round(way, 1) and wires.length_of(black) is None
+    assert wires.read(None) == wires.read([]) == []
+    assert (wires.metres(1400), wires.metres(1400.4), wires.metres(1401), wires.metres(3)) == (1.4, 1.4, 1.5, 0.1)
+
+    says = wires.in_words([red, black, round_about])
+    assert "these 3 wires" in says and "22 AWG red: 1 m" in says and "22 awg" not in says  # 94.4 mm and 880 mm of the same wire
+    assert "No length, because an end has no place: wire 2 (Battery − → Light −). Give at for both ends" in says
+    assert "this 1 wire" in wires.in_words([red]) and "No length" not in wires.in_words([red])
+    assert "wire 8 (Battery − → Light −) and 2 more." in wires.in_words([black] * 10)
+
+    gone = wires.fitted([red, black], ["Box", "Cap"])  # for a later version, in which the lid has another name
+    assert [(one["from"]["part"], one["to"]["part"]) for one in gone] == [("Box", ""), ("", "")] and gone[0]["through"] == red["through"]
+    assert [one["length"] for one in wires.shown(gone)] == [wires.length_of(red), None]
+    assert wires.read([red, black]) == [red, black]  # as it comes out of a file again
+
+
+@pytest.mark.parametrize(
+    ("wiring", "says"),
+    [
+        ("Red to the switch", "wiring is a list of 80 wires at most"),
+        ([RED] * 81, "wiring is a list of 80 wires at most"),
+        ([RED, "Black"], "wiring is a list of 80 wires at most"),
+        ([RED, {**RED, "from": {"part": "Box"}}], "Wire 2: from says in what which terminal it is"),
+        ([{**RED, "to": None}], "Wire 1: to says in what which terminal it is"),
+        ([{**RED, "to": "x" * 61}], "in 60 letters at most"),
+        ([{**RED, "from": {"what": "Battery +", "part": "Battery"}}], "there is no part “Battery”. The parts are Box, Lid. For something that isn't drawn, leave part out"),
+        ([{**RED, "wire": ""}], "wire says what to use"),
+        ([{**RED, "wire": 12}], "wire says what to use"),
+        ([{**RED, "wire": "x" * 61}], "wire says what to use"),
+        ([{**RED, "says": "x" * 201}], "says has 200 letters at most"),
+        ([{**RED, "colour": "red"}], "colour is how it is drawn, as #rrggbb"),
+        ([{**RED, "colour": 0xC0392B}], "colour is how it is drawn, as #rrggbb"),
+        ([{**RED, "spare": -1}], "spare is how many millimetres"),
+        ([{**RED, "spare": True}], "spare is how many millimetres"),
+        ([{**RED, "through": [[0, 0, 0]] * 21}], "through is a list of 20 places at most"),
+        ([{**RED, "through": [[0, 0]]}], "place 1 of through has to be a place as \\[x, y, z\\]"),
+        ([{**RED, "from": {"what": "Battery +", "at": "inside"}}], "at of from has to be a place"),
+        ([{**RED, "to": {"what": "Switch", "at": [0, 0, float("nan")]}}], "at of to has to be a place"),
+        ([{**RED, "to": {"what": "Switch", "at": [0, 0, 1e9]}}], "at of to has to be a place"),
+        ([{**RED, "to": {"what": "Switch", "at": [0, 0, 200]}}], "at of to is \\[0, 0, 200\\], which is 167 mm away from the design. The design goes from \\[0, 0, 0\\] to \\[40, 40, 33\\]"),
+        ([{**RED, "through": [[5, 5, 28], [-150, 5, 5]]}], "Wire 1: place 2 of through is"),
+    ],
+)
+def test_what_is_wrong_with_a_wire_is_said(wiring: Any, says: str) -> None:
+    with pytest.raises(MakerError, match=says):
+        wires.read(wiring, ["Box", "Lid"], ROOM)
+
+
+def test_a_place_may_lie_beside_the_design_and_a_file_is_not_asked_whether_it_fits() -> None:
+    beside = {**RED, "to": {"what": "Plug", "at": [0, 0, 160]}}  # less than twice the size of the box away
+    assert wires.length_of(wires.read([beside], ["Box", "Lid"], ROOM)[0]) is not None
+    far = {**RED, "from": {"what": "Battery +", "part": "Battery", "at": [0, 0, 9000]}}
+    assert wires.read([far])[0]["from"] == {"what": "Battery +", "part": "Battery", "at": [0.0, 0.0, 9000.0]}
+    box = wires.around([np.array(part.triangles, dtype=np.float64) for part in box_and_lid()])
+    assert (box[0].tolist(), box[1].tolist()) == (ROOM[0].tolist(), ROOM[1].tolist())
+
+
+def test_the_wiring_lies_with_the_steps_and_the_next_steps_take_its_place(ask: Ask, maker: Maker) -> None:
+    turn = turn_on(maker, box_and_lid())
+    address, file = f"/api/designs/{turn.design.id}/1/steps", turn.design.folder / "1" / "steps.json"
+    assert ask(address)[1]["data"]["wiring"] == []
+    said = turn.use("steps", {"steps": [BOX, LID], "wiring": [RED, BLACK]}).text
+    assert "The person sees these 2 steps" in said and "Under “Wiring” they see these 2 wires" in said and "22 AWG red: 0.1 m" in said and "wire 2 (Battery − → Light −)" in said
+    shown = ask(address)[1]["data"]["wiring"]
+    assert [(one["from"]["what"], one["to"]["part"], one["wire"], one["length"]) for one in shown] == [("Battery +", "Lid", "22 AWG red", 94.4), ("Battery −", "Lid", "22 AWG black", None)]
+    assert len(json.loads(file.read_text(encoding="utf-8"))["wiring"]) == 2
+
+    wrong = turn.use("steps", {"steps": [BOX, LID], "wiring": [{**RED, "to": {"what": "Switch", "part": "Cap"}}]})  # nothing of it is kept then
+    assert wrong.failed and "there is no part “Cap”" in wrong.text and turn.failures == 0 and ask(address)[1]["data"]["wiring"] == shown
+    in_the_way = turn.use("steps", {"steps": [BOX, {**LID, "from": {"down": 40}}], "wiring": [RED]}).text
+    assert "send all steps once more" in in_the_way and "this 1 wire" in in_the_way
+
+    version = maker.designs.version(turn.design, 1)
+    box, lid = box_and_lid()
+    maker.designs.add(turn.design, Drawing(version.code, {}, {}, maker.designs.triangles(turn.design, version), version.stl, (), (box, lid._replace(name="Cap"))), "With a cap")
+    later = ask(address.replace("/1/", "/2/"))[1]["data"]
+    assert later["version"] == 1 and [(one["from"]["part"], one["to"]["part"]) for one in later["wiring"]] == [("Box", "")]  # the lid is gone, and its wire stays
+
+    gone = turn.use("steps", {"steps": [BOX, {**LID, "parts": ["Cap"]}]}).text
+    assert "The wiring that they saw before is gone with this" in gone and ask(address.replace("/1/", "/2/"))[1]["data"]["wiring"] == []
+    assert "wiring" not in json.loads((turn.design.folder / "2" / "steps.json").read_text(encoding="utf-8"))  # a file without wires is as it always was
+    assert "wiring" not in turn.use("steps", {"steps": [BOX, {**LID, "parts": ["Cap"]}]}).text
+
+    (turn.design.folder / "2" / "steps.json").write_text(json.dumps({"steps": [BOX, {**LID, "parts": ["Cap"]}], "wiring": [{"wire": "22 AWG red"}]}), encoding="utf-8")
+    assert ask(address.replace("/1/", "/2/"))[1]["data"]["version"] == 1  # damaged wiring is a damaged file
 
 
 # An order without anybody's words

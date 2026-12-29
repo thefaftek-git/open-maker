@@ -7,16 +7,27 @@
 .steps > .choice > button { height: var(--press-small); padding: 0 var(--x8); }
 .steps > .whose { display: grid; flex: none; gap: var(--x8); justify-items: start; padding: 0 calc(var(--column) - var(--gap)) var(--x12); color: var(--body); font-size: var(--text-small); line-height: 1.45; }
 .steps .quiet-press { height: var(--press-small); font-size: var(--text-small); }
-.steps > ol { display: grid; gap: var(--x2); min-height: 0; padding: 0 var(--x8) var(--x8); overflow-y: auto; scrollbar-width: thin; list-style: none; }
-.steps > ol button { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: var(--x8); width: 100%; padding: var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
-.steps > ol button:hover { background: var(--over); }
-.steps > ol button[aria-current] { background: var(--on); }
-.steps > ol b { color: var(--soft); font-weight: 500; text-align: center; }
-.steps > ol button[aria-current] b { color: var(--olive); }
-.steps > ol span { display: block; min-width: 0; overflow-wrap: anywhere; }
+.steps > .rows { min-height: 0; padding: 0 var(--x8) var(--x8); overflow-y: auto; scrollbar-width: thin; }
+.steps > .rows :is(ol, ul) { display: grid; gap: var(--x2); list-style: none; }
+.steps > .rows li > button { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: var(--x8); width: 100%; padding: var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
+.steps > .rows li > button:hover { background: var(--over); }
+.steps > .rows li > button:is([aria-current], [data-lit], [aria-pressed="true"]) { background: var(--on); }
+.steps > .rows ol b { color: var(--soft); font-weight: 500; text-align: center; }
+.steps > .rows ol button[aria-current] b { color: var(--olive); }
+.steps > .rows li span { display: block; min-width: 0; overflow-wrap: anywhere; }
 .steps .careful { position: relative; margin-top: var(--x4); padding-left: calc(var(--icon-small) + var(--x6)); font-size: var(--text-small); }
 .steps .careful > .icon { position: absolute; top: var(--x2); left: 0; color: var(--soft); } /* a tip, and nothing is wrong: so not in red */
 .steps small { display: block; margin-top: var(--x4); }
+/* The wiring comes after the last step. Each wire has a dot in the colour in which it is drawn over the design. */
+.wiring { margin-top: var(--x12); }
+.wiring > .its-title { display: flex; align-items: center; gap: var(--x8); width: 100%; min-height: var(--press-small); padding: var(--x8); border-radius: var(--r-tile); text-align: left; }
+.wiring > .its-title:hover { background: var(--over); }
+.wiring > .its-title > b { font-weight: 500; }
+.wiring > .its-title > span { flex: 1; color: var(--soft); font-size: var(--text-small); }
+.wiring > .its-title > .icon { color: var(--soft); }
+.wiring li i { justify-self: center; width: var(--x12); height: var(--x12); margin-top: calc(0.7em - var(--x6)); border-radius: 50%; }
+.wiring li i[data-nowhere] { opacity: 0.35; } /* nobody has said where it is, so it isn't in the picture */
+.wiring p { padding: var(--x8) var(--x8) 0; color: var(--soft); font-size: var(--text-small); line-height: 1.45; }
 .steps > .needs { display: grid; gap: var(--x16); min-height: 0; padding: var(--x4) calc(var(--column) - var(--gap)) var(--x12); overflow-y: auto; scrollbar-width: thin; }
 .needs h3 { margin-bottom: var(--x4); color: var(--soft); font-size: var(--text-small); font-weight: 400; }
 .needs ul { display: grid; gap: var(--x6); }

@@ -4,9 +4,10 @@ import { Icon, IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
 import { fileName } from "../lib/words";
 import { asText, inWords, needsOf } from "./needs";
-import type { Said } from "./said";
+import type { Said, Wire } from "./said";
 import { useWalk, type Steps } from "./useSteps";
 import type { Walk } from "./walk";
+import { Wiring } from "./Wiring";
 import "./steps.css";
 
 /** What only the window around the design knows. */
@@ -39,7 +40,7 @@ export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk
       {said && walk ? (
         <>
           <Whose of={said.version} version={version} rests={rests} onAsk={onAsk} />
-          {list ? <Needs said={said} names={names} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} />}
+          {list ? <Needs said={said} names={names} title={title} version={version} filament={filament} /> : <List walk={walk} names={names} wiring={said.wiring ?? []} />}
         </>
       ) : <p className="whose" role="status">{trouble || "Looking how the parts go together"}</p>}
     </section>
@@ -55,31 +56,35 @@ function Whose({ of, version, rests, onAsk }: { of: number | null; version: numb
   return <div className="whose"><p>{says}</p><button type="button" className="quiet-press" disabled={rests} onClick={() => onAsk(message)}>{press}</button></div>;
 }
 
-function List({ walk, names }: { walk: Walk; names: string[] }) {
-  const now = useWalk(walk, (one) => Math.ceil(one.at) - 1, 0);
+/** The steps, and after the last one the wiring, if somebody has said one. While that is looked at, no step is the one of the moment. */
+function List({ walk, names, wiring }: { walk: Walk; names: string[]; wiring: Wire[] }) {
+  const now = useWalk(walk, (one) => (one.wired ? -1 : Math.ceil(one.at) - 1), 0);
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => void row.current?.scrollIntoView?.({ block: "nearest" }), [now]);
   return (
-    <ol>
-      {walk.steps.map(({ says, careful, needs, parts }, at) => (
-        <li key={at} ref={at === now ? row : undefined}>
-          <button type="button" aria-current={at === now ? "step" : undefined} onClick={() => walk.go(at + 1)}>
-            <b>{at + 1}</b>
-            <span>
-              {says || parts.map((part) => names[part]).join(", ")}
-              {careful ? <span className="careful"><Icon name="look" size="small" /> {careful}</span> : null}
-              {needs.length ? <small>{needs.map(inWords).join(" · ")}</small> : null}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ol>
+    <div className="rows">
+      <ol>
+        {walk.steps.map(({ says, careful, needs, parts }, at) => (
+          <li key={at} ref={at === now ? row : undefined}>
+            <button type="button" aria-current={at === now ? "step" : undefined} onClick={() => walk.go(at + 1)}>
+              <b>{at + 1}</b>
+              <span>
+                {says || parts.map((part) => names[part]).join(", ")}
+                {careful ? <span className="careful"><Icon name="look" size="small" /> {careful}</span> : null}
+                {needs.length ? <small>{needs.map(inWords).join(" · ")}</small> : null}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {wiring.length ? <Wiring walk={walk} wires={wiring} /> : null}
+    </div>
   );
 }
 
 function Needs({ said, names, title, version, filament }: Pick<ForSteps, "title" | "filament"> & { said: Said; names: string[]; version: number }) {
   const [copied, setCopied] = useState("Copy");
-  const groups = needsOf(said.steps, names.map((name) => ({ name })), filament);
+  const groups = needsOf(said.steps, names.map((name) => ({ name })), filament, said.wiring);
   const text = asText(title, version, groups);
   const copy = () => void navigator.clipboard.writeText(text).then(() => setCopied("Copied"), () => setCopied("Not copied"));
   useEffect(() => {

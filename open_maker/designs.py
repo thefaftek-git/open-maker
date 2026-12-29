@@ -14,7 +14,7 @@
         1/version.json       its sizes, how its joints were left, and what it says about itself
         1/part.step          its exact shape, once somebody saved it that way
         1/moves-crank.json   how it moves with this size, once somebody has seen it in use (scene/plays.py)
-        1/steps.json         how it is put together, once an AI has said it (steps/kept.py)
+        1/steps.json         how it is put together and wired, once an AI has said it (steps/kept.py)
         1/materials.json     what it is made of, once an AI has said it (made/kept.py)
         1/tests.json         stress tests of its parts, with a test-1.bin for each (strength/kept.py)
         1/trials.json        how it did when it was tried out, with a trial-1.bin for each, and hulls.npz (trying/kept.py)

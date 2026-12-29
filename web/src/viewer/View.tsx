@@ -22,6 +22,7 @@ import { useMovingGeometry } from "../live/useMovingGeometry";
 import { DRAWN_OVER } from "./Pointer";
 import { sizeOf, type PartGeometry } from "./geometry";
 import { Balance } from "../weight/Balance";
+import { Wires, type Wired } from "../steps";
 import { placeOf, reachOf, Stressed, type Shown } from "../stress";
 import { Things, type Run } from "../trials";
 import { depthOf, seenBy } from "./eye";
@@ -70,6 +71,8 @@ export interface ViewProps {
   stress?: Shown | null | undefined;
   /** The trial that is looked at: the parts go by it, and it has loose things of its own. */
   trial?: Run | null | undefined;
+  /** The wiring that goes with the steps. It is drawn over the design while its list is open. */
+  wired?: Wired | null | undefined;
   /** Present while a hand may push the design (tryit): what moves it, and how far one stands back for it. */
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
@@ -305,7 +308,7 @@ const Shade = memo(function Shade({ dark, faint, colour, reach, ground, floor, m
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, floor - 0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null, wired = null }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -340,6 +343,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
               )}
               {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
               {trial?.trial ? <Things key={trial.trial.id} run={trial} trial={trial.trial} /> : null}
+              {wired ? <Wires {...wired} reach={reach} /> : null}
               {balance ? <Balance at={balance} ground={geometry.box.min.z} reach={reach} colour={scene.measure} /> : null}
               {cut ? <CutHandle geometry={geometry} cut={cut} surface={surface} onCut={onCut} /> : null}
             </group>

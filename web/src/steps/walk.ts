@@ -32,6 +32,10 @@ export class Walk {
   until = 1;
   /** From 0 to 1: how far one has come in. */
   seen = 0;
+  /** The wires are looked at. All of it stands there meanwhile, as it is drawn. */
+  wired = false;
+  /** The wire that is lit, by its place in the list. */
+  glows: number | null = null;
   private through = false;
   private wants = 0;
   private frame = 0;
@@ -52,6 +56,7 @@ export class Walk {
     if (this.at >= this.steps.length) this.at = 1;
     this.until = this.steps.length;
     this.through = true;
+    this.unwired();
     this.run();
   };
   pause = () => this.pull(this.at);
@@ -59,6 +64,7 @@ export class Walk {
   pull = (at: number) => {
     this.at = this.until = at;
     this.through = false;
+    this.unwired();
     this.run();
   };
   /** One sees this step happen once. Whoever let all of them play goes on from there. */
@@ -68,13 +74,30 @@ export class Walk {
     this.at = done || to === 1 ? to : to - 1 + 1e-6;
     if (!wants || this.at === this.steps.length) this.through = false;
     this.until = this.through ? this.steps.length : to;
+    this.unwired();
     this.run();
+  };
+  /** Shows the wires, or puts them away. Whoever goes to a step puts them away, too. */
+  wire = (on: boolean) => {
+    if (on) this.go(this.steps.length, 1, true);
+    this.wired = on;
+    this.glows = null;
+    this.tell();
+  };
+  light = (wire: number | null) => {
+    this.glows = this.wired ? wire : null;
+    this.tell();
   };
   onward = (by: 1 | -1) => this.go(Math.ceil(this.at) + by);
   stop = () => {
     window.cancelAnimationFrame(this.frame);
     this.frame = 0;
   };
+
+  private unwired() {
+    this.wired = false;
+    this.glows = null;
+  }
 
   private run() {
     this.stop();

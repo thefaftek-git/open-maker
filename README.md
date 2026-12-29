@@ -109,7 +109,7 @@ Some things that came out of it:
 | Pull it apart, cut it open | ✅ | ✅ |
 | STL, 3MF and STEP files | ✅ | ✅ |
 | See it in a real place, like your desk | ✅ | ✅ |
-| Steps for putting it together, with a shopping list | ✅ | ✅ |
+| Steps for putting it together, with the wiring and a shopping list | ✅ | ✅ |
 | Push it and see if it falls over | ✅ | ✅ |
 | What a machine weighs, and where it balances | ✅ | ✅ |
 | Stress test | ✅ | ✅, for parts out of a STEP file |

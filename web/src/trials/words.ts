@@ -14,8 +14,8 @@ export const needed = ({ peak, allowed, unit }: Drive) => (allowed === null ? `$
 
 export const saysTime = (seconds: number) => seconds.toFixed(2);
 
-/** Colours for loose things. They are the same by day and by night, and none of them is that of a verdict. */
-const TONES = ["#e08a35", "#4a86c5", "#8a68b8", "#3f9c93", "#c46a93"];
+/** Colours for loose things, and for wires. They are the same by day and by night, and none of them is that of a verdict. */
+export const TONES = ["#e08a35", "#4a86c5", "#8a68b8", "#3f9c93", "#c46a93"];
 export const SEAM = "#fff6e4";
 
 export interface Kind extends Thing {

@@ -96,7 +96,7 @@
   :is(.adjust, .parts, .your-ai, .how) .link, .settings summary, .talk summary { min-height: 44px; }
   :is(.settings, .talk) summary { line-height: 44px; }
   .your-ai .link { min-width: 44px; justify-content: center; }
-  :is(.parts .its-name, .save-menu .only-one > *, .steps > ol button) { align-content: center; min-height: 44px; }
+  :is(.parts .its-name, .save-menu .only-one > *, .steps > .rows li > button, .wiring > .its-title) { align-content: center; min-height: 44px; }
   .pop.floating kbd { display: none; } /* there are no keys to press */
 
   /* The list over a page: with little height all of it scrolls. */

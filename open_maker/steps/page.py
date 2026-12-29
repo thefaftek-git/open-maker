@@ -9,6 +9,7 @@ from ..designs import Designs
 from ..engine.errors import MakerError, envelope
 from ..parts.measure import measured, with_how
 from ..parts.named import of
+from . import wires
 from .kept import written
 from .order import fitted, placed, worked_out
 
@@ -28,5 +29,6 @@ def answer(designs: Designs, path: str) -> tuple[str, bytes, dict[str, str]] | N
         raise MakerError(404, "no_parts", "This design is in one part.")
     found, theirs = with_how(measured(design.id, version.number, parts)), written(designs, design, version.number)
     steps = placed(fitted(theirs[1], parts, found) if theirs else worked_out(parts, found), parts, found)
+    wiring = wires.shown(wires.fitted(theirs[2], [part.name for part in parts])) if theirs else []
     # For which version an AI wrote them. Without one, nobody did.
-    return "application/json; charset=utf-8", json.dumps(envelope(data={"steps": steps, "version": theirs[0] if theirs else None}), ensure_ascii=False).encode("utf-8"), {}
+    return "application/json; charset=utf-8", json.dumps(envelope(data={"steps": steps, "version": theirs[0] if theirs else None, "wiring": wiring}), ensure_ascii=False).encode("utf-8"), {}

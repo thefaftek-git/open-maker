@@ -1,6 +1,7 @@
 import type { Filament } from "../api/types";
 import { nameOf } from "../filaments/words";
-import type { Need, Step } from "./said";
+import type { Need, Step, Wire } from "./said";
+import { wiresToBuy } from "./wires";
 
 /** What a group is called, and a line for each thing in it. */
 export type Group = [says: string, things: string[]];
@@ -8,8 +9,8 @@ export type Group = [says: string, things: string[]];
 /** “4 × Screw, M3 × 12”. One takes a tool once, however many steps it is for. */
 export const inWords = ({ what, size, number, tool }: Need) => `${tool ? "" : `${number} × `}${what}${size && `, ${size}`}`;
 
-/** All that one needs. The same thing in several steps stands there once, with all of its numbers together. */
-export function needsOf(steps: Step[], parts: { name: string }[], filament: (part: string) => Filament | undefined): Group[] {
+/** All that one needs. The same thing in several steps stands there once, with all of its numbers together, and each kind of wire with all of its lengths. */
+export function needsOf(steps: Step[], parts: { name: string }[], filament: (part: string) => Filament | undefined, wiring: Wire[] = []): Group[] {
   const all = new Map<string, Need>();
   for (const need of steps.flatMap((step) => step.needs)) {
     const name = `${need.tool} ${need.what} ${need.size}`.toLowerCase();
@@ -21,7 +22,7 @@ export function needsOf(steps: Step[], parts: { name: string }[], filament: (par
     const its = filament(name);
     return its ? `${name}: ${nameOf(its)}` : name;
   });
-  return ([["To buy", words(false)], ["Tools", words(true)], ["To print", printed]] satisfies Group[]).filter(([, things]) => things.length);
+  return ([["To buy", [...words(false), ...wiresToBuy(wiring)]], ["Tools", words(true)], ["To print", printed]] satisfies Group[]).filter(([, things]) => things.length);
 }
 
 export const asText = (title: string, version: number, groups: Group[]) =>
