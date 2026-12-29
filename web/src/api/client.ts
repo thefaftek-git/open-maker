@@ -1,5 +1,5 @@
 import type { Where } from "../explorer/where";
-import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Plugin, Question, Update, Version, WholeDesign } from "./types";
+import type { AboutAI, AllDesigns, Change, CheckRow, Deleted, Design, DesignInList, FolderHere, FolderPlan, Filament, Filaments, FoundFilaments, Health, Kept, Line, Mesh, Outside, Permission, Rough, Plugin, Question, Update, Version, WholeDesign } from "./types";
 import { through } from "../lib/awake";
 import { below } from "../lib/below";
 import { isHosted, setHosted } from "../lib/hosted";
@@ -154,6 +154,7 @@ export type Heard =
   | ({ kind: "line" } & Line)
   | { kind: "version"; design: Design; version: Version }
   | { kind: "checked"; number: number; rows: CheckRow[] }
+  | { kind: "sketch"; says: string; shapes: Rough[] }
   | { kind: "filament"; design: Design }
   | { kind: "scene"; design: Design }
   | { kind: "questions"; questions: Question[] }

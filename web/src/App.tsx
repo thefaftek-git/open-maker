@@ -336,7 +336,7 @@ export function App() {
   const viewing = (
     <div className="view">
       <Without3D>
-        <Stage built={built} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        <Stage built={built} sketch={now.working ? now.sketch : null} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
       </Without3D>
       {open3d && !(away && (now.working || talk.at(-1)?.trouble)) ? <Words style={{ left: room.left, right: room.right }} /> : null}

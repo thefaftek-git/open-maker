@@ -73,6 +73,7 @@ def stand(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stand]:
     server = Stand(("127.0.0.1", 0), Answer)
     server.asked, server.first, server.daemon_threads = [], [], True
     monkeypatch.setattr(api_key, "AGAIN_AFTER", (0.01, 0.02))
+    monkeypatch.setattr(api_key, "SKETCHER", "")  # the rough picture of a new design has its own tests
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

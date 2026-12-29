@@ -195,6 +195,16 @@ export interface WholeDesign {
   permission: Permission | null;
 }
 
+/** One plain shape of a rough picture, in the program's own millimetres (`open_maker/sketch.py`). A box between two corners, a round bar from one point to another, or a ball round `from`. */
+export interface Rough {
+  kind: "box" | "rod" | "ball";
+  from: [number, number, number];
+  to: [number, number, number];
+  /** How thick a rod is, or how wide a ball. */
+  d?: number;
+  colour?: string;
+}
+
 export interface CheckRow {
   id: string;
   label: string;

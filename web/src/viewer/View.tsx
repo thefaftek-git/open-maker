@@ -3,7 +3,7 @@ import { Canvas, useFrame, useStore, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { Color, CustomBlending, DoubleSide, FrontSide, type Material, type Mesh, OneFactor, OneMinusSrcAlphaFactor, type PerspectiveCamera, SrcAlphaFactor, Vector3 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import type { AreaSelection, BuiltRevision } from "../api/types";
+import type { AreaSelection, BuiltRevision, Rough } from "../api/types";
 import { lit } from "../filaments/lit";
 import { useMaterial, type Paint } from "../filaments/look";
 import { number } from "../lib/words";
@@ -25,6 +25,7 @@ import { Balance } from "../weight/Balance";
 import { Wires, type Wired } from "../steps";
 import { placeOf, reachOf, Stressed, type Shown } from "../stress";
 import { Things, type Run } from "../trials";
+import { Sketched } from "./Sketched";
 import { depthOf, seenBy } from "./eye";
 import { easeOutQuint, useReducedMotion } from "./motion";
 
@@ -73,6 +74,8 @@ export interface ViewProps {
   trial?: Run | null | undefined;
   /** The wiring that goes with the steps. It is drawn over the design while its list is open. */
   wired?: Wired | null | undefined;
+  /** A rough picture that the AI gave before its drawing: faint, where the design stands or will stand. */
+  sketch?: Rough[] | null | undefined;
   /** Present while a hand may push the design (tryit): what moves it, and how far one stands back for it. */
   moved?: Moved | null;
   /** Whatever else has to live inside the picture. */
@@ -308,7 +311,7 @@ const Shade = memo(function Shade({ dark, faint, colour, reach, ground, floor, m
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, floor - 0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null, wired = null }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null, wired = null, sketch = null }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -349,6 +352,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
             </group>
           </group>
         ) : null}
+        {sketch?.length ? <Sketched shapes={sketch} offset={geometry && built ? geometry.offset : null} tone={scene.measure} /> : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={wide} /> : null}
         {/* Beside a tested piece its lines would only be in the way. It grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
         <Grid ref={under} visible={stress === null} args={[2.2, 2.2]} position={[0, floor - 0.2, 0]} cellSize={cell} cellThickness={0.8} cellColor={scene.cell} sectionSize={cell * 5} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, trial ? wide * 16 : reach * 9)} fadeStrength={1.5} infiniteGrid />

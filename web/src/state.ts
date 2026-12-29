@@ -3,7 +3,7 @@ import { api, say, Trouble, type Heard, type Message } from "./api/client";
 import type { Card } from "./bring/api";
 import type { Where } from "./explorer/where";
 import { bring, isUnsaved, onTrouble, saved, toSave, written } from "./live/live";
-import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Said, Version, WholeDesign } from "./api/types";
+import type { AboutAI, AreaSelection, CheckRow, Design, Filament, Health, Permission, Rough, Said, Version, WholeDesign } from "./api/types";
 import { goesTo, hasAddresses, inTheAddress } from "./lib/address";
 import { BEFORE, keepUnsent, wordsAtFirst } from "./lib/first";
 import { isAhead, isHosted } from "./lib/hosted";
@@ -24,6 +24,8 @@ export interface Now {
   /** What was changed by hand becomes a version. The design on the screen has it already. */
   settling: boolean;
   checks: { design: string; number: number; rows: CheckRow[] } | null;
+  /** A rough picture that the AI gave before its drawing. It goes when a version is there, or the AI has finished. */
+  sketch?: Rough[] | null;
   permission: Permission | null;
   trouble: string | null;
   /** How many scenes the AI has made since the page was opened. */
@@ -60,7 +62,9 @@ export function heard(now: Now, event: Heard): Now {
     case "scene":
       return { ...now, design: event.design, scenes: (now.scenes ?? 0) + 1 };
     case "over":
-      return { ...saying({ seconds: event.seconds, next: event.next }), design: event.design };
+      return { ...saying({ seconds: event.seconds, next: event.next }), design: event.design, sketch: null };
+    case "sketch":
+      return { ...now, sketch: event.shapes };
     case "text":
       return saying({ text: answer.text + event.piece });
     case "model":
@@ -76,13 +80,13 @@ export function heard(now: Now, event: Heard): Now {
       return saying({ lines: [...lines, { says: event.says, status: event.status }] });
     }
     case "version":
-      return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null };
+      return { ...saying({ versions: [...(answer.versions ?? []), event.version.number] }), design: event.design, version: event.version, checks: null, sketch: null };
     case "checked":
       return { ...now, checks: now.design && { design: now.design.id, number: event.number, rows: event.rows } };
     case "questions":
       return saying({ questions: event.questions });
     case "trouble":
-      return saying({ trouble: event.message });
+      return { ...saying({ trouble: event.message }), sketch: null };
     case "permission":
       return { ...now, permission: { id: event.id, wants: event.wants, options: event.options } };
     case "permission_over":

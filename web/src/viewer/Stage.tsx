@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { Mesh } from "three";
-import type { AreaSelection, BuiltRevision, Limits } from "../api/types";
+import type { AreaSelection, BuiltRevision, Limits, Rough } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { Pop } from "../components/Pop";
 import type { Paint } from "../filaments/look";
@@ -42,6 +42,8 @@ export interface StageProps {
   more?: ReactNode;
   /** Sends the AI a wish. Not there while something is being made. */
   onAsk?: ((wish: string) => void) | undefined;
+  /** A rough picture that the AI gave before its drawing. */
+  sketch?: Rough[] | null | undefined;
   forSteps: ForSteps;
 }
 
@@ -49,7 +51,7 @@ const VIEWS: [From, string][] = [["corner", "Corner"], ["front", "Front"], ["sid
 const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 
 /** The design, and the bar underneath with everything that has to do with looking at it. */
-export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
+export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, sketch, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const finder = useRef<HTMLButtonElement>(null);
@@ -158,7 +160,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
 
   return (
     <div className="stage">
-      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={(playing ? trials?.parts : steps?.parts) ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown} trial={playing} wired={steps?.wired}>
+      <View built={built} colour={colour} room={room} look={look} sizes={sizes} cut={built ? cut : null} onCut={setCut} onTurned={wasTurned} dimmed={dimmed} area={area} surface={surface} canvas={canvas} choosing={spot.selecting} parts={(playing ? trials?.parts : steps?.parts) ?? null} moved={trying.moved} balance={trying.open || steps?.open ? null : weight?.balance} stress={trying.open || steps?.open ? null : stress?.shown} trial={playing} wired={steps?.wired} sketch={sketch}>
         {spot.probe}
         {trying.scene}
       </View>

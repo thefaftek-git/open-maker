@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from functools import partial
 from typing import Any
 
-from .. import hosted
+from .. import hosted, sketch
 from ..engine.errors import MakerError
 from ..plugins import Plugins
 from ..settings import Settings
@@ -27,6 +27,13 @@ MAX_TOKENS = 64_000  # of one answer, thinking and a whole program included
 MAX_STEPS = 200
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when Anthropic was busy
 MAX_MESSAGES = 400  # then the conversation begins anew with a summary of where the design stands
+SKETCHER = "claude-haiku-5-5"  # draws the rough picture of a new design meanwhile: quick, and that needs no thought. "" for none
+SKETCH_SECONDS = 30.0
+SKETCHES = (
+    "Somebody asks for a thing to be designed, mostly to be 3D printed. Another model is working on the real design, which takes a minute or two. "
+    "You only give a rough picture of it for the meantime: call `sketch` once, with 3 to 15 plain shapes that show its silhouette and its main parts, in sensible sizes in millimetres, "
+    "standing on z = 0 and centred on x = 0, y = 0, Z up. Give `says` in a few words of their language. Decide at once, ask nothing, and write nothing else."
+)
 
 
 class ApiKey:
@@ -83,8 +90,9 @@ class ApiKey:
         client = anthropic.Anthropic(api_key=key, max_retries=0)  # see _heard
         knows = turn.designs.knows()
         told, own = instructions(self.plugins, knows), always(knows)  # one for the whole turn, even if a plugin is installed meanwhile
+        sketched = self._sketch_meanwhile(client, turn)
         try:
-            self._loop(client, told, own, turn, how.model or MODEL, how.thinking or THINKING)
+            self._loop(client, told, own, turn, how.model or MODEL, how.thinking or THINKING, sketched)
         except (anthropic.APIError, httpx2.TransportError) as exc:
             if turn.stopped:
                 return  # then it is no fault that nothing comes any more
@@ -95,14 +103,37 @@ class ApiKey:
             # The library passes the others on as they are, once an answer has begun.
             raise MakerError(502, "broke_off", "The connection to Anthropic broke off in the middle of the answer. Send it again.") from exc
 
-    def _loop(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str) -> None:
+    def _sketch_meanwhile(self, client: Any, turn: Turn) -> bool:
+        """A rough picture within seconds, from a small model, while the large one thinks about the real drawing. Only for a design that
+        has nothing yet and no files of the person's, and only with their own key. It is a help and nothing more: if it fails, nobody hears of it."""
+
+        if not SKETCHER or self.included or hosted.on() or turn.design.versions or (turn.design.folder / "files").is_dir() or not turn.message.strip():
+            return False
+
+        def draw() -> None:
+            try:
+                answer = client.messages.create(
+                    model=SKETCHER, max_tokens=2000, system=SKETCHES, tools=[{key: sketch.TOOL[key] for key in ("name", "description", "input_schema")}],
+                    tool_choice={"type": "tool", "name": "sketch"}, messages=[{"role": "user", "content": turn.message[:4000]}], timeout=SKETCH_SECONDS,
+                )  # fmt: skip
+                call = next(block for block in answer.content if block.type == "tool_use")
+                if not turn.stopped and not turn.design.versions:  # the real drawing may be there already
+                    turn._sketch(call.input, forgiving=True)  # noqa: SLF001 - not through `use`, which waits while a drawing is being made
+            except Exception:  # noqa: BLE001, S110 - the design goes on without it
+                pass
+
+        threading.Thread(target=draw, name="maker-sketches", daemon=True).start()
+        return True
+
+    def _loop(self, client: Any, told: str, own: str, turn: Turn, model: str, thinking: str, sketched: bool = False) -> None:
         with self._lock:
             before, messages = self._talks.pop(turn.design.id, ("", []))
         told_to = f"{model}\n{told}"  # another model can't go on with this one's thinking
         if before != told_to or len(messages) > MAX_MESSAGES:
             messages = []
         messages.append({"role": "user", "content": _content(turn, whole=not messages)})
-        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
+        # A rough picture that a small model is drawing meanwhile is not asked of this one as well.
+        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS if not (sketched and tool["name"] == "sketch")]
         for _step in range(MAX_STEPS):
             ask = partial(
                 client.messages.stream,

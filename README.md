@@ -114,6 +114,7 @@ Some things that came out of it:
 | What a machine weighs, and where it balances | ✅ | ✅ |
 | Stress test | ✅ | ✅, for parts out of a STEP file |
 | Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅, for machines out of a STEP file |
+| [A rough picture within seconds](docs/sketch.md), while the AI works on the real one | ✅ | ✅ |
 | [Work it out](docs/sums.md): sliders for the numbers behind a design, like how strong a motor has to be | ✅ | ✅ |
 | [Go through what could hurt somebody](docs/safety.md) | ✅ | ✅, a first look and no approval |
 | Open a CAD file and change it | ✅ | ✅, [holes, lengths, flat sides and thickness of parts out of a STEP file](docs/reshaping.md) |

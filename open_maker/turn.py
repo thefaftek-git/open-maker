@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any
 
-from . import brought
+from . import brought, sketch
 from .designs import Design, Designs, Version
 from .engine import Engine
 from .engine.errors import MakerError
@@ -147,6 +147,7 @@ TOOLS: list[dict[str, Any]] = [
     trying_tool.TOOL,
     sums_tool.TOOL,
     safety_tool.TOOL,
+    sketch.TOOL,
 ]
 
 
@@ -331,7 +332,7 @@ class Turn:
                 return Answer("Not done: the person pressed Stop.", failed=True)
             if self.over:
                 return Answer(self.over, failed=True)
-            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials, "cut_list": self._cut_list, "stress_test": self._stress_test, "try_out": self._try_out, "work_out": self._work_out, "safety_check": self._safety_check}.get(name)
+            tool = {"ask": self._ask, "draw": self._draw, "resize": self._resize, "look": self._look, "check": self._check, "read_plugin": self._read_plugin, "filaments": self._filaments, "in_use": self._in_use, "steps": self._steps, "materials": self._materials, "cut_list": self._cut_list, "stress_test": self._stress_test, "try_out": self._try_out, "work_out": self._work_out, "safety_check": self._safety_check, "sketch": self._sketch}.get(name)
             if name in ("list_files", "read_file") and isinstance(given, dict):
                 return self._files(name, given)
             if tool is None or not isinstance(given, dict):
@@ -551,6 +552,15 @@ class Turn:
             return Answer(str(exc), failed=True)
         self.line(line, "done")
         return Answer(says)
+
+    def _sketch(self, given: dict[str, Any], forgiving: bool = False) -> Answer:
+        try:
+            says, shapes = sketch.read(given, forgiving)
+        except MakerError as exc:  # no failed attempt at drawing
+            return Answer(str(exc), failed=True)
+        self.tell("sketch", says=says, shapes=shapes)
+        self.line(f"Sketched it roughly: {says}" if says else "Sketched it roughly", "done")
+        return Answer("They see it now, faintly, until your drawing is there. It was only a guess: think the design through afresh, and draw it with `draw`.")
 
     def _safety_check(self, given: dict[str, Any]) -> Answer:
         version = self._shown()
