@@ -375,14 +375,19 @@ def _reach(shape, one: Round, way: int, radius: float) -> float:  # noqa: ANN001
     across = np.cross(one.along, [1.0, 0, 0] if abs(one.along[0]) < 0.9 else [0, 1.0, 0])
     across /= np.linalg.norm(across)
     other = np.cross(one.along, across)
-    ring = [(across * math.cos(turn) + other * math.sin(turn)) * radius * 0.999 for turn in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
+    around = [across * math.cos(turn) + other * math.sin(turn) for turn in np.linspace(0, 2 * math.pi, 8, endpoint=False)]
     most = max(1.0, 2 * radius, one.d)
     steps = np.linspace(most / 40, most, 40)
-    still = [bool(any(inside(end + way * one.along * beyond + out) for out in ring)) for beyond in steps]
-    if all(still):
-        return 0.01  # material all the way: something else begins there, which stays
-    last = max((at for at, there in enumerate(still) if there), default=-1)
-    return float(steps[last + 1]) + 0.01 if last >= 0 else 0.01  # to the first step that is all air, so that no rim is left standing
+    still: list[bool] = []
+    for beyond in steps:
+        here = end + way * one.along * beyond
+        if any(inside(here + out * one.d / 2 * 0.97) for out in around):
+            break  # material inside the old wall: a floor, or a narrower hole goes on from here. That stays as it is
+        still.append(any(inside(here + out * radius * 0.999) for out in around))
+    if not any(still) or len(still) == len(steps) and all(still):
+        return 0.01  # air at once, or material all the way: then something else begins there, which stays
+    last = max(at for at, there in enumerate(still) if there)
+    return float(steps[min(last + 1, len(still) - 1)]) + 0.01  # to the first step that is all air, so that no rim is left standing
 
 
 def _cylinder(begin: np.ndarray, along: np.ndarray, radius: float, long: float):  # noqa: ANN001, ANN202
