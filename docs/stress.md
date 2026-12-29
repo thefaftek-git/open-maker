@@ -16,4 +16,4 @@ What it doesn't do: it knows only small movements of one solid body out of one m
 
 The files `tests.json` and `test-1.bin` lie beside their version. A version without any shows those of the last one before it.
 
-On Linux Gmsh needs `libGLU.so.1`, although it opens no window. Where the system doesn't have it, put it beside `libgmsh.so` in the environment's `lib` folder.
+On Linux Gmsh needs `libGLU.so.1` and `libOpenGL.so.0`, although it opens no window. Where the system doesn't have them, put them beside `libgmsh.so` in the environment's `lib` folder.

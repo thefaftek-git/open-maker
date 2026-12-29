@@ -59,7 +59,7 @@ def _mesher() -> list[Path]:
     library = next((one for folder in beside for pattern in ("libgmsh.so.*", "libgmsh.*.dylib", "gmsh-*.dll") for one in sorted(folder.glob(pattern))), None)
     if library is None:
         raise MakerError(503, "no_mesher", "The package gmsh is here, but not its library.")
-    return [module, library, *(one for one in (library.with_name("libGLU.so.1"),) if one.is_file())]
+    return [module, library, *(one for name in ("libOpenGL.so.0", "libGLU.so.1") if (one := library.with_name(name)).is_file())]
 
 
 def reckon(file: Path, job: dict[str, Any]) -> Reckoned:

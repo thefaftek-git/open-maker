@@ -46,11 +46,12 @@ def main(job: str) -> None:
 
 
 def mesher():  # noqa: ANN201
-    """Gmsh lies beside this job (engine/strain.py). It wants a library for windows that it never uses here, and that not every computer has: then that lies here too."""
+    """Gmsh lies beside this job (engine/strain.py). It wants two libraries for windows that it never uses here, and that not every computer has: then those lie here too."""
 
     here = Path(__file__).resolve().parent
-    if (beside := here / "libGLU.so.1").is_file():
-        ctypes.CDLL(str(beside), mode=ctypes.RTLD_GLOBAL)
+    for name in ("libOpenGL.so.0", "libGLU.so.1"):  # the second needs the first
+        if (here / name).is_file():
+            ctypes.CDLL(str(here / name), mode=ctypes.RTLD_GLOBAL)
     sys.path.insert(0, str(here))
     import gmsh
 
