@@ -158,6 +158,7 @@ BALL = {"name": "Ball", "shape": "ball", "size": 80, "grams": 200, "at": [500, 0
 @needs_box
 def test_a_ball_falls_and_rolls_as_it_should(machine: Machine) -> None:
     found = run(machine, things=[{**BALL, "at": [500, -300, 1500]}], seconds=0.5)
+    assert found["ground"] == 0 and run(machine, ground=False)["ground"] is None and run(machine, ground={"z": -20})["ground"] == -20
     assert found["ends"][0]["at"] == pytest.approx([500, -300, 1500 - G / 2 * 0.25 * 1000], abs=3) and not found["marks"]
     for hollow, share in ((False, 5 / 7), (True, 3 / 5)):  # pushed without turning, it slides until it rolls
         found = run(machine, things=[{**BALL, "at": [500, -300, 40], "speed": [700, 0, 0], "hollow": hollow}], ground={"grip": 1}, seconds=0.6)
