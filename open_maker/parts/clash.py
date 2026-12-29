@@ -1,4 +1,5 @@
-"""Whether the parts of a whole machine run into each other: as it stands, and while each joint goes from its one end to its other.
+"""Whether the parts of a whole machine run into each other: as it stands, while each joint goes from its one end to its other, and
+while several of them move together.
 
 A machine out of a STEP file has a thousand parts. So first their boxes are compared, all at once. What is left goes into locked boxes,
 several at the same time (``box_reading/clash.py``): there their triangles are compared, and then they are cut with each other as exact shapes.
@@ -8,8 +9,8 @@ What two parts have in common there is the volume that a CAD program would show.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
-import math
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -21,12 +22,11 @@ import numpy as np
 from ..engine import reading
 from ..engine.errors import MakerError
 from ..words import understood
-from . import apart, rays
+from . import apart, cords, poses, rays
 from .named import Part, of
 
 KEPT = "clash.json"
-FORMAT = 2
-STEPS, MOST_STEPS, STEP_DEGREES = 6, 13, 10.0  # in so many places a joint is looked at on its way to each end. 13 for a whole turn: with 12, whatever has six arms would always look the same
+FORMAT = 3
 NEARER = 5  # and where it hits something, so many times it is looked at halfway: then the place is known to a thirtieth of a step
 LEAST_MM3 = 0.5  # less in common is a touch
 LEAST_DEEP = 0.25  # millimetres. On the way of a joint, what is less deep in each other isn't cut: that is every shaft that turns in its bearing
@@ -66,9 +66,9 @@ def rows(version: Any, triangles: Sequence[Any], files: Callable[[str], Path], k
 
 
 def look(parts: Sequence[Part], files: Callable[[str], Path]) -> list[dict[str, str]]:
-    pieces = [piece for at, part in enumerate(parts) for piece in _pieces(at, part)]
+    pieces = [piece for at, part in enumerate(parts) if not part.cord for piece in _pieces(at, part)]
     first = apart.at_first(parts)
-    stands = _places(parts, first)
+    stands = apart.places(parts, first)
     exact = _Exact(pieces, files)
     ways = [_Way(parts, at, first) for at, part in enumerate(parts) if part.bends and "with" not in part.bends]
     # All places in one go: to open a box takes longer than most of what is done in it.
@@ -82,6 +82,8 @@ def look(parts: Sequence[Part], files: Callable[[str], Path]) -> list[dict[str, 
         for (way, end, far, _), new in zip(halfway, exact.each([(there, stands) for *_, there in halfway]), strict=True):
             way.nearer(end, far, new, here)
     found = [_at_rest(parts, pieces, here, middles), *(way.says(parts, pieces) for way in ways)]
+    found += _Together(parts, pieces, exact, first, here, {pair for way in ways for pair in way.all_hits()}).rows()
+    found += [_row(*row) for row in poses.cord_rows(parts)] + _in_the_way_of_cords(parts, pieces, first)
     if exact.unsure:
         found.append(_row("unsure", "Not settled", False, f"For {len(exact.unsure)} pairs the CAD kernel gave no answer, mostly because of faulty surfaces: {_names(pieces, exact.unsure)}. They are not among the numbers above."))
     return found
@@ -103,17 +105,6 @@ def _pieces(at: int, part: Part) -> list[Piece]:
     return found
 
 
-def _places(parts: Sequence[Part], angles: dict[int, float]) -> np.ndarray:
-    """For each named part how it is moved from where it is drawn, as a matrix of 4 x 4."""
-
-    corner = np.array([[[0.0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 1], [0, 0, 0], [0, 0, 0]]])
-    found = np.tile(np.eye(4), (len(parts), 1, 1))
-    for at, there in enumerate(apart.posed(parts, [corner] * len(parts), apart.together_with(parts, angles))):
-        zero = there[0, 0]
-        found[at, :3] = np.stack([there[0, 1] - zero, there[0, 2] - zero, there[1, 0] - zero, zero], axis=1)
-    return found
-
-
 class _Exact:
     """The volume that two pieces have in common. What was found out for two holds wherever they stand to each other in the same way."""
 
@@ -127,21 +118,31 @@ class _Exact:
         self._middle = np.array([(piece.low + piece.high) / 2 for piece in pieces])
         self._half = np.array([(piece.high - piece.low) / 2 for piece in pieces])
         self._one, self._other = np.triu_indices(len(pieces), 1)
+        self._pieces_of = {whose: np.flatnonzero(self._whose == whose) for whose in set(self._whose.tolist())}
+        self._pairs_of: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
 
     def each(self, looks: Sequence[tuple[np.ndarray, np.ndarray | None]]) -> list[Pairs]:
         """For each of these places: the pairs that share some space there. With another place beside it, only those that stood otherwise
         to each other there. So two that move in different ways are among them, such as two gears, and two that move together aren't."""
 
+        return self._each([(self._near(stands, before), before is not None) for stands, before in looks])
+
+    def each_of(self, looks: Sequence[tuple[np.ndarray, Sequence[tuple[int, int]]]]) -> list[Pairs]:
+        """The same, but for each place only between these named parts."""
+
+        return self._each([(self._near_of(stands, whose), True) for stands, whose in looks])
+
+    def _each(self, looks: Sequence[tuple[list[tuple[tuple[int, int], np.ndarray]], bool]]) -> list[Pairs]:
         jobs: dict[Any, tuple[tuple[int, int], np.ndarray, float]] = {}
         said = []
-        for stands, before in looks:
+        for near, moves in looks:
             keys = {}
-            for pair, between in self._near(stands, before):
+            for pair, between in near:
                 a, b = (self.pieces[at] for at in pair)
                 how = (np.round(between[:3], 3) + 0.0).tobytes()
                 key = keys[pair] = (a.file, a.number, b.file, b.number, how) if a.file and b.file else (*pair, how)
                 if key not in self.known:
-                    jobs.setdefault(key, (pair, between, 0.0 if before is None else LEAST_DEEP))
+                    jobs.setdefault(key, (pair, between, LEAST_DEEP if moves else 0.0))
             said.append(keys)
         if jobs:
             self._ask(jobs)
@@ -162,13 +163,25 @@ class _Exact:
     def _near(self, stands: np.ndarray, before: np.ndarray | None) -> list[tuple[tuple[int, int], np.ndarray]]:
         """Pairs whose boxes meet, each box lying as its part does, and how the second stands to the first."""
 
-        there = stands[self._whose] @ self._at
-        middle = np.einsum("nij,nj->ni", there[:, :3, :3], self._middle) + there[:, :3, 3]
-        reach = np.einsum("nij,nj->ni", np.abs(there[:, :3, :3]), self._half) - 0.01
         one, other = self._one, self._other
         if before is not None:
             moved = _otherwise(stands, before)[self._whose[one], self._whose[other]]
             one, other = one[moved], other[moved]
+        return self._meet(stands, one, other)
+
+    def _near_of(self, stands: np.ndarray, whose: Sequence[tuple[int, int]]) -> list[tuple[tuple[int, int], np.ndarray]]:
+        some = []
+        for one, other in whose:
+            if (one, other) not in self._pairs_of:
+                a, b = (self._pieces_of.get(at, np.zeros(0, dtype=np.int64)) for at in (one, other))
+                self._pairs_of[one, other] = np.repeat(a, len(b)), np.tile(b, len(a))
+            some.append(self._pairs_of[one, other])
+        return self._meet(stands, *(np.concatenate(side) for side in zip(*some, strict=True))) if some else []
+
+    def _meet(self, stands: np.ndarray, one: np.ndarray, other: np.ndarray) -> list[tuple[tuple[int, int], np.ndarray]]:
+        there = stands[self._whose] @ self._at
+        middle = np.einsum("nij,nj->ni", there[:, :3, :3], self._middle) + there[:, :3, 3]
+        reach = np.einsum("nij,nj->ni", np.abs(there[:, :3, :3]), self._half) - 0.01
         near = (np.abs(middle[one] - middle[other]) < reach[one] + reach[other]).all(axis=1)
         one, other = one[near], other[near]
         between = np.linalg.inv(there[one]) @ there[other]
@@ -209,7 +222,7 @@ def _names(pieces: Sequence[Piece], pairs: set[tuple[int, int]]) -> str:
     return ", ".join(some[:6]) + (f" and {len(some) - 6} more" if len(some) > 6 else "")
 
 
-def _said(parts: Sequence[Part], pieces: Sequence[Piece], clashes: Pairs, middles: dict[tuple[int, int], np.ndarray] | None = None) -> str:
+def _said(parts: Sequence[Part], pieces: Sequence[Piece], clashes: Pairs, middles: dict[tuple[int, int], np.ndarray] | None = None, most: int = SHOWN) -> str:
     """The largest first. The same two names are said once, with how often. ``middles``: where, since many parts of a machine have the same name."""
 
     alike: dict[tuple[str, str, int, int], list[float]] = defaultdict(list)
@@ -219,12 +232,12 @@ def _said(parts: Sequence[Part], pieces: Sequence[Piece], clashes: Pairs, middle
         key = (a.name, b.name, a.whose, b.whose)
         alike[key].append(mm3)
         where[key] = max(where.get(key, (0.0, pair)), (mm3, pair))
-    most, says = sorted(alike.items(), key=lambda one: -max(one[1])), []
-    for (a_name, b_name, a_whose, b_whose), some in most[:SHOWN]:
+    ranked, says = sorted(alike.items(), key=lambda one: -max(one[1])), []
+    for (a_name, b_name, a_whose, b_whose), some in ranked[:most]:
         both = f"“{a_name}” and “{b_name}”, both in {parts[a_whose].name}" if a_whose == b_whose else f"“{a_name}” in {parts[a_whose].name} and “{b_name}” in {parts[b_whose].name}"
         spot = "" if middles is None else f" at ({', '.join(f'{round(float(one)) + 0:g}' for one in middles[where[a_name, b_name, a_whose, b_whose][1]])})"
         says.append(f"{both}: {max(some):.3g} mm³{spot}{f', {len(some)} times' if len(some) > 1 else ''}")
-    return "; ".join(says) + (f"; and {len(most) - SHOWN} other pairs of names with less" if len(most) > SHOWN else "")
+    return "; ".join(says) + (f"; and {len(ranked) - most} other pairs of names with less" if len(ranked) > most else "")
 
 
 def _at_rest(parts: Sequence[Part], pieces: Sequence[Piece], clashes: Pairs, middles: dict[tuple[int, int], np.ndarray]) -> dict[str, str]:
@@ -239,14 +252,7 @@ class _Way:
     def __init__(self, parts: Sequence[Part], at: int, first: dict[int, float]) -> None:
         self.parts, self.at, self.first = parts, at, first
         self.bends = parts[at].bends or {}
-        begin = self.bends["at"]
-        self.steps = []
-        for end in (self.bends["from"], self.bends["to"]):
-            if end != begin:
-                # of what turns round and round, the first round is enough
-                far = end if self.bends.get("slides") else begin + float(np.clip(end - begin, -360, 360))
-                many = STEPS if self.bends.get("slides") else min(MOST_STEPS, max(STEPS, math.ceil(abs(far - begin) / STEP_DEGREES)))
-                self.steps += [(end, begin + (far - begin) * step / many) for step in range(1, many + 1)]
+        self.steps = poses.steps(parts[at])
         self.hits: dict[float, tuple[float, float, Pairs]] = {}  # for an end: until where it is free, where it hits something, and what
         self.later: dict[float, Pairs] = {}  # and what else it would hit further on
 
@@ -254,7 +260,10 @@ class _Way:
         return [self._there(far) for _, far in self.steps]
 
     def _there(self, far: float) -> np.ndarray:
-        return _places(self.parts, {**self.first, self.at: far})
+        return _stand(self.parts, {**self.first, self.at: far})
+
+    def all_hits(self) -> set[tuple[int, int]]:
+        return {pair for _, _, new in self.hits.values() for pair in new} | {pair for later in self.later.values() for pair in later}
 
     @staticmethod
     def _new(met: Pairs, before: Pairs) -> Pairs:
@@ -283,7 +292,7 @@ class _Way:
         self.hits[end] = (free, middle, new) if new else (middle, far, was)
 
     def says(self, parts: Sequence[Part], pieces: Sequence[Piece]) -> dict[str, str]:
-        unit = " mm" if self.bends.get("slides") else "°"
+        unit = poses.unit(parts[self.at])
         said = []
         for end, (free, far, new) in self.hits.items():
             said.append(f"Towards {end:g}{unit} it is free until {free:.4g}{unit}, and at {far:.4g}{unit} it runs into something: {_said(parts, pieces, new)}.")
@@ -291,6 +300,194 @@ class _Way:
                 said.append(f"If it went on from there to {end:g}{unit}, at the most: {_said(parts, pieces, more)}.")
         free = f"Free on its way from {self.bends['from']:g}{unit} to {self.bends['to']:g}{unit}, looked at in {len(self.steps)} places, the other joints as they stand. What touches by less than {LEAST_DEEP:g} mm isn't counted there."
         return _row(f"joint-{self.at + 1}", f"{self.bends['label']} moves", not said, " ".join(said) or free)
+
+
+class _Together:
+    """Several joints at once. An arm that is free all the way while the lift is down may run into something once it is up."""
+
+    def __init__(self, parts: Sequence[Part], pieces: Sequence[Piece], exact: _Exact, first: dict[int, float], here: Pairs, alone: set[tuple[int, int]]) -> None:
+        self.parts, self.pieces, self.exact, self.first, self.here, self.alone = parts, pieces, exact, first, here, alone
+        groups: dict[frozenset[int], list[tuple[int, int]]] = defaultdict(list)
+        for pair, joints in poses.between(parts).items():
+            if len(joints) > 1:
+                groups[joints].append(pair)
+        self.groups = [(sorted(joints), pairs) for joints, pairs in sorted(groups.items(), key=lambda one: (len(one[0]), sorted(one[0])))]
+        self.boxes = {at: (np.min([low for low, _ in some], axis=0), np.max([high for _, high in some], axis=0)) for at in range(len(parts)) if (some := [_box_as_drawn(piece) for piece in pieces if piece.whose == at])}
+        self.looked = 0
+
+    def rows(self) -> list[dict[str, str]]:
+        if not self.groups:
+            return []
+        places = [poses.together(self.parts, joints) for joints, _ in self.groups]
+        self.looked = sum(map(len, places))
+        met = iter(self._met([(joints, there, pairs) for (joints, pairs), some in zip(self.groups, places, strict=True) for there in some]))
+        found, new = [], 0
+        for (joints, pairs), some in zip(self.groups, places, strict=True):
+            hits = [(there, next(met)) for there in some]
+            if not any(its for _, its in hits):
+                continue
+            row = self._two(joints, pairs, hits) if len(joints) == 2 else self._many(joints, hits)
+            if row:
+                found.append(row)
+                new += 1
+        names = {self.parts[at].bends["label"] for joints, _ in self.groups for at in joints}  # type: ignore[index]
+        begins = f"{len(names)} joints, two and more of them at a time wherever they matter to the same two parts: {len(self.groups)} such groups in {self.looked} places."
+        ends = "Nothing runs into anything that wouldn't also do so when one joint moves by itself." if not new else f"In {new} of the groups what one joint may do depends on how the others stand. They follow, each by itself."
+        return [_row("together", "Joints moving together", not new, f"{begins} {ends} Between these places nobody looked."), *found]
+
+    def _met(self, looks: Sequence[tuple[Sequence[int], poses.Places, Sequence[tuple[int, int]]]]) -> list[Pairs]:
+        """What runs into what at each of these places, and doesn't as it stands now."""
+
+        asked = []
+        for _, there, pairs in looks:
+            stands = _stand(self.parts, {**self.first, **there})
+            asked.append((stands, [pair for pair in pairs if self._come_near(stands, *pair)]))
+        return [_Way._new(its, self.here) for its in self.exact.each_of(asked)]
+
+    def _come_near(self, stands: np.ndarray, one: int, other: int) -> bool:
+        if one not in self.boxes or other not in self.boxes:
+            return False
+        for a, b in ((one, other), (other, one)):
+            way = np.linalg.inv(stands[a]) @ stands[b]
+            (low, high), (its_low, its_high) = self.boxes[a], self.boxes[b]
+            middle = way[:3, :3] @ ((its_low + its_high) / 2) + way[:3, 3]
+            if (np.abs(middle - (low + high) / 2) > (high - low) / 2 + np.abs(way[:3, :3]) @ ((its_high - its_low) / 2)).any():
+                return False
+        return True
+
+    def _two(self, joints: list[int], pairs: Sequence[tuple[int, int]], hits: Sequence[tuple[poses.Places, Pairs]]) -> dict[str, str] | None:
+        """How far the one may go, for each place of the other."""
+
+        keeps, goes = joints if poses.turns_round(self.parts[joints[1]]) <= poses.turns_round(self.parts[joints[0]]) else joints[::-1]
+        by_place: dict[float, list[tuple[float, Pairs]]] = defaultdict(list)
+        for there, its in hits:
+            by_place[there[keeps]].append((there[goes], its))
+        begin, table = self.first[goes], []
+        for far, some in sorted(by_place.items()):
+            some.sort(key=lambda one: one[0])
+            at = next(number for number, one in enumerate(some) if one[0] == begin)
+            ends: list[list[Any]] = []
+            for way in (some[at::-1], some[at:]):
+                free = next((number for number, one in enumerate(way) if one[1]), None)
+                ends.append([way[-1][0], way[-1][0], {}] if free is None else [None if free == 0 else way[free - 1][0], way[free][0], way[free][1]])
+            table.append((far, ends))
+        if len({tuple((free, hit) for free, hit, _ in ends) for _, ends in table}) == 1 and not {pair for _, its in hits for pair in its} - self.alone:
+            return None  # the same as when it moves by itself
+        for _ in range(NEARER - 1):
+            open_ends = [(far, end) for far, ends in table for end in ends if end[0] is not None and end[0] != end[1]]
+            for (_, end), its in zip(open_ends, self._met([(joints, {keeps: far, goes: (end[0] + end[1]) / 2}, pairs) for far, end in open_ends]), strict=True):
+                middle = (end[0] + end[1]) / 2
+                end[:] = [end[0], middle, its] if its else [middle, end[1], end[2]]
+        (still, moves), said = (self.parts[keeps], self.parts[goes]), []
+        for far, (low, high) in table:
+            where = f"at {far:.4g}{poses.unit(still)}"
+            if low[0] is None:
+                said.append(f"{where} it can't stand as it does now: {_said(self.parts, self.pieces, low[2], most=2)}")
+                continue
+            why = {**low[2], **high[2]}
+            said.append(f"{where} from {low[0]:.4g} to {high[0]:.4g}{poses.unit(moves)}" + (f" ({_said(self.parts, self.pieces, why, most=2)})" if why else ""))
+        labels = [part.bends["label"] for part in (moves, still)]  # type: ignore[index]
+        return _row(f"together-{joints[0] + 1}-{joints[1] + 1}", f"{labels[0]}, with {labels[1]}", False, f"How far “{labels[0]}” is free depends on “{labels[1]}”: {'; '.join(said)}.")
+
+    def _many(self, joints: list[int], hits: Sequence[tuple[poses.Places, Pairs]]) -> dict[str, str] | None:
+        """The fewest joints that have to stand otherwise than now for each two that meet."""
+
+        easiest: dict[tuple[int, int], tuple[int, float, poses.Places, float]] = {}
+        for there, its in hits:
+            moved = sum(abs(self.first[at] - far) > 1e-6 for at, far in there.items())
+            for pair, mm3 in its.items():
+                if pair not in self.alone:
+                    easiest[pair] = min(easiest.get(pair, (99, 0.0, there, 0.0)), (moved, -mm3, there, mm3), key=lambda one: one[:2])
+        if not easiest:
+            return None
+        by_place: dict[str, Pairs] = defaultdict(dict)
+        for pair, (_, _, there, mm3) in easiest.items():
+            by_place[poses.said(self.parts, there, self.first)][pair] = mm3
+        some = sorted(by_place.items(), key=lambda one: -max(one[1].values()))
+        labels = [self.parts[at].bends["label"] for at in joints]  # type: ignore[index]
+        often = sum(any(pair in easiest for pair in its) for _, its in hits)
+        says = "; ".join(f"with {where}: {_said(self.parts, self.pieces, its, most=3)}" for where, its in some[:4])
+        return _row(f"together-{'-'.join(str(at + 1) for at in joints)}", f"{', '.join(labels[:-1])} and {labels[-1]}", False, f"In {often} of {len(hits)} places something meets that is free when each moves by itself. The largest: {says}{f'; and {len(some) - 4} other places' if len(some) > 4 else ''}.")
+
+
+def _box_as_drawn(piece: Piece) -> tuple[np.ndarray, np.ndarray]:
+    ends = np.array([[(piece.low, piece.high)[number >> axis & 1][axis] for axis in range(3)] for number in range(8)]) @ piece.at[:3, :3].T + piece.at[:3, 3]
+    return ends.min(axis=0), ends.max(axis=0)
+
+
+def _stand(parts: Sequence[Part], angles: dict[int, float]) -> np.ndarray:
+    return apart.places(parts, apart.together_with(parts, angles))
+
+
+def _in_the_way_of_cords(parts: Sequence[Part], pieces: Sequence[Piece], first: dict[int, float]) -> list[dict[str, str]]:
+    """Where the middle of a cord goes through a part, somewhere on the way of the joints, and doesn't as it stands now."""
+
+    found = []
+    ways = _Cross(pieces)
+    for at, part in enumerate(parts):
+        if not part.cord:
+            continue
+        corners = np.asarray(part.triangles, dtype=np.float64).reshape(-1, 3)
+        ends = np.array([point for _, point in part.cord["through"]])
+        whose = cords.nearest(part.cord, corners)
+        along = (ends[1:] - ends[:-1])[whose]
+        thick = 2 * float(np.median(np.linalg.norm(np.cross(corners - ends[:-1][whose], along), axis=1) / np.linalg.norm(along, axis=1)))
+        joints = poses.of_a_cord(parts, part.cord)
+        if not joints:
+            continue
+
+        def crossed(places: poses.Places, cord: dict[str, Any] = part.cord, room: float = 1 + 1.5 * thick) -> set[int]:
+            stands = _stand(parts, {**first, **places})
+            line = cords.line(cord, {one.name: place for one, place in zip(parts, stands, strict=True)})
+            free = [number for number, (one, other) in enumerate(itertools.pairwise(cord["through"])) if one[0] != other[0]]
+            return {piece for number in free for piece in ways.through(line[number], line[number + 1], room, stands)}
+
+        before, met = crossed({}), {}
+        for places in poses.together(parts, joints):
+            for piece in crossed(places) - before:
+                met.setdefault(piece, poses.said(parts, places))
+        if met:
+            some = [f"“{pieces[piece].name}” in {parts[pieces[piece].whose].name}, for example at {where}" for piece, where in met.items()]
+            says = "; ".join(some[:6]) + (f"; and {len(some) - 6} more" if len(some) > 6 else "")
+        found.append(_row(f"through-{at + 1}", f"{part.name}: the way is free", not met, f"Drawn straight between its points it goes through: {says}. It has to go round there, or needs another point." if met else "Straight between its points it goes through nothing, wherever the joints stand."))
+    return found
+
+
+class _Cross:
+    """Which pieces a straight line goes through."""
+
+    def __init__(self, pieces: Sequence[Piece]) -> None:
+        self.pieces = pieces
+        self._whose = np.array([piece.whose for piece in pieces])
+        self._at = np.array([piece.at for piece in pieces])
+        self._low, self._high = (np.array([getattr(piece, end) for piece in pieces]) for end in ("low", "high"))
+
+    def through(self, begin: np.ndarray, end: np.ndarray, room: float, stands: np.ndarray) -> list[int]:
+        """``room``: so much at both ends isn't looked at, since there it is fastened, or lies on something."""
+
+        long = float(np.linalg.norm(end - begin))
+        if long <= 2 * room:
+            return []
+        begin, end = begin + (end - begin) * room / long, end - (end - begin) * room / long
+        back = np.linalg.inv(stands[self._whose] @ self._at)
+        a, b = (back[:, :3, :3] @ point + back[:, :3, 3] for point in (begin, end))
+        way = np.where(np.abs(b - a) < 1e-9, 1e-9, b - a)
+        ends = np.stack([(self._low - a) / way, (self._high - a) / way])
+        near = np.maximum(ends.min(axis=0).max(axis=1), 0) <= np.minimum(ends.max(axis=0).min(axis=1), 1)
+        return [int(at) for at in np.flatnonzero(near) if _goes_through(self.pieces[at].corners, a[at], b[at])]
+
+
+def _goes_through(triangles: np.ndarray, begin: np.ndarray, end: np.ndarray) -> bool:
+    way, one, other = end - begin, triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+    across = np.cross(way, other)
+    size = np.einsum("ij,ij->i", one, across)
+    good = np.abs(size) > 1e-12
+    size = np.where(good, size, 1.0)
+    from_there = begin - triangles[:, 0]
+    u = np.einsum("ij,ij->i", from_there, across) / size
+    turned = np.cross(from_there, one)
+    v, far = turned @ way / size, np.einsum("ij,ij->i", other, turned) / size
+    return bool((good & (u >= 0) & (v >= 0) & (u + v <= 1) & (far >= 0) & (far <= 1)).any())
 
 
 def _row(name: str, label: str, good: bool, sentence: str) -> dict[str, str]:

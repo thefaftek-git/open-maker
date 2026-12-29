@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Matrix4 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { ask } from "../api/client";
 import type { Mesh, Version } from "../api/types";
+import { nearestSpans, spansOf } from "../parts/cords";
 import { posesOf } from "../parts/pose";
 import type { Asked } from "./scenario";
 import type { Solid } from "./theatre";
@@ -100,6 +101,13 @@ export function solidsOf(mesh: Mesh, ways: Ways | null, stands: Map<string, Matr
       corners[corner * 3 + 2] = mesh.vertices[from + 2]!;
     }
     kept.set(mesh, all.set(name, corners));
+    const cord = stands.size ? mesh.parts?.find((part) => part.name === one.part)?.cord : undefined;
+    if (cord) {
+      const [there, spans, point] = [spansOf(cord, stands), nearestSpans(cord, corners, 0, corners.length / 3), new Vector3()];
+      const follows = corners.slice();
+      spans.forEach((span, corner) => point.fromArray(corners, corner * 3).applyMatrix4(there[span]!).toArray(follows, corner * 3));
+      return { ...one, corners: follows };
+    }
     const bent = stands.get(one.part);
     return { ...one, corners, ...(bent ? { bent } : {}) };
   });

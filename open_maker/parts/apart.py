@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from . import rays
+from . import cords, rays
 from .named import WAYS, Part, driven
 
 TOUCH_MM = 0.05  # two surfaces this close to each other touch, and do not stand in each other's way
@@ -259,8 +259,28 @@ def carried(parts: Sequence[Part], at: int) -> set[int]:
     return found
 
 
+def places(parts: Sequence[Part], angles: Mapping[int, float]) -> np.ndarray:
+    """For each part how it is moved from where it is drawn, as a matrix of 4 x 4. A cord has no place of its own."""
+
+    corner = np.array([[[0.0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 1], [0, 0, 0], [0, 0, 0]]])
+    found = np.tile(np.eye(4), (len(parts), 1, 1))
+    for at, there in enumerate(_carried_along(parts, [corner] * len(parts), angles)):
+        zero = there[0, 0]
+        found[at, :3] = np.stack([there[0, 1] - zero, there[0, 2] - zero, there[1, 0] - zero, zero], axis=1)
+    return found
+
+
 def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float]) -> list[np.ndarray]:
-    """All of them, with some joints bent by so many degrees. The page does the same (`web/src/parts/pose.ts`)."""
+    """All of them, with some joints bent by so many degrees, and the cords where these take them. The page does the same (`web/src/parts/pose.ts`)."""
+
+    there = _carried_along(parts, corners, angles)
+    if any(part.cord for part in parts):
+        by_name = dict(zip((part.name for part in parts), places(parts, angles), strict=True))
+        there = [cords.bent(corners[at], part.cord, by_name) if part.cord else there[at] for at, part in enumerate(parts)]
+    return there
+
+
+def _carried_along(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[int, float]) -> list[np.ndarray]:
 
     names, there = {part.name: one for one, part in enumerate(parts)}, []
     for at, mine in enumerate(corners):
@@ -290,7 +310,7 @@ def bending(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
     """What runs into what when this joint goes to its ends, the others as they stand at first. And at how many degrees."""
 
     bends, along = parts[at].bends, carried(parts, at)
-    others = [other for other in range(len(parts)) if other not in along]
+    others = [other for other in range(len(parts)) if other not in along and not parts[other].cord]
     for angle in (bends["from"] / 2, bends["from"], bends["to"] / 2, bends["to"]):  # type: ignore[index]
         there = posed(parts, corners, together_with(parts, {**at_first(parts), at: angle}))
         for one in sorted(along):

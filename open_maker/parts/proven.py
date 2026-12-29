@@ -21,7 +21,7 @@ def together(stl_path: Path, said: Any) -> tuple[Built, tuple[Part, ...]]:
         whole = taken_as_they_are(stl_path)
         return whole, divided(about, whole.triangles)
     each = proven_each(stl_path, [(one["name"], one["triangles"]) for one in about])
-    parts = tuple(Part(one["name"], built.triangles, one["lies_on"], one["opens"], one["on"], one["bends"]) for one, built in zip(about, each, strict=True))
+    parts = tuple(Part(one["name"], built.triangles, one["lies_on"], one["opens"], one["on"], one["bends"], cord=one.get("cord")) for one, built in zip(about, each, strict=True))
     if len(parts) == 1:  # then it is a design like any other, and those are drawn the way they are printed
         laid = lying(parts[0])
         return Built(laid, binary_stl(laid), each[0].notes), ()

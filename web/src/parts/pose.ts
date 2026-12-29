@@ -1,4 +1,5 @@
 import { Box3, Matrix4, Vector3 } from "three";
+import type { Cord } from "./cords";
 
 /** One part as the version tells it. Its triangles stand in the mesh of the whole design, one part after the other. */
 export interface PartOfDesign {
@@ -12,6 +13,8 @@ export interface PartOfDesign {
   bends?: Bends | null;
   /** What came out of a STEP file has its own colours there: each with so many triangles, one after the other. */
   colours?: [string, number][];
+  /** It isn't stiff, and goes through points on other parts. */
+  cord?: Cord;
 }
 
 /** A joint, by which a part turns on the one that carries it, in degrees from how it is drawn, by the rule of the right hand. One that slides goes along its line, in millimetres. */
@@ -74,11 +77,17 @@ export function poseOf(moves: Moves | undefined, apart: number, open: number): M
 /** While the slider goes this far, whatever is bent goes back to how it is drawn. Only then the parts come off, each along its own way. */
 const STRAIGHTENS = 0.2;
 
+/** How much of its bend is left while everything is pulled apart, from 1 to 0. */
+export function stillBent(apart: number): number {
+  const straight = Math.min(1, apart / STRAIGHTENS);
+  return 1 - straight * straight * (3 - 2 * straight);
+}
+
 /** Where all parts are: each opened or bent as far as asked, and carried along by the part that it sits on. `open` and `bent` have one number for each part. */
 export function posesOf(parts: PartOfDesign[], moves: Moves[] | undefined, apart: number, open: number[], bent: number[]): Matrix4[] {
   const isBent = parts.some((part, at) => part.bends && bent[at]);
-  const [straight, away] = isBent ? [Math.min(1, apart / STRAIGHTENS), Math.max(0, (apart - STRAIGHTENS) / (1 - STRAIGHTENS))] : [0, apart];
-  const left = 1 - straight * straight * (3 - 2 * straight);
+  const away = isBent ? Math.max(0, (apart - STRAIGHTENS) / (1 - STRAIGHTENS)) : apart;
+  const left = stillBent(apart);
   const own = parts.map((part, at) => (part.bends ? jointed(part.bends, (bent[at] ?? 0) * left) : poseOf(moves?.[at] && { ...moves[at], move: [0, 0, 0] }, 0, open[at] ?? 0)));
   const names = new Map(parts.map((part, at) => [part.name, at]));
   const off = parts.map((_, at) => (moves?.[at] ? poseOf({ ...moves[at], opens: null }, away, 0) : new Matrix4()));

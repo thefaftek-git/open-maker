@@ -1,6 +1,7 @@
 import { Box3, BufferAttribute, BufferGeometry, Sphere, Triangle, Vector3 } from "three";
 import type { AreaSelection } from "../api/types";
 import type { PartGeometry } from "../viewer/geometry";
+import { nearestSpans, ownCorners, placesOf, spansOf } from "./cords";
 import { beginnings, posesOf } from "./pose";
 
 /** One part of a design: the same corners on the graphics card, and only its own of them are drawn. So nothing is copied while a hand is on a slider. */
@@ -24,6 +25,12 @@ export function eachOf(whole: PartGeometry): OfPart[] {
   const corners = whole.surface.getAttribute("position").array;
   const each = begins.map((from, at): OfPart => {
     const own = around(corners, from * 9, until[at]! * 9);
+    const { cord } = whole.parts[at]!;
+    if (cord) {
+      const [surface, lines] = [ownCorners(surfaces[at]!, cord), ownCorners(edges[at]!, cord)];
+      whole.surface.addEventListener("dispose", () => [surface, lines].forEach((one) => one.dispose()));
+      return { ...whole, surface, edges: lines, stretch: AS_IT_IS, own };
+    }
     for (const one of [surfaces[at]!, edges[at]!]) [one.boundingBox, one.boundingSphere] = [own, own.getBoundingSphere(new Sphere())];
     return { ...whole, surface: surfaces[at]!, edges: edges[at]!, stretch: AS_IT_IS, own };
   });
@@ -99,11 +106,24 @@ export function asItStands(whole: PartGeometry): PartGeometry {
   if (!whole.parts.some((part) => part.bends?.at)) return whole;
   const before = standing.get(whole);
   if (before) return before;
-  const poses = posesOf(whole.parts, undefined, 0, [], whole.parts.map((part) => part.bends?.at ?? 0));
+  const bent = whole.parts.map((part) => part.bends?.at ?? 0);
+  const [poses, places] = [posesOf(whole.parts, undefined, 0, [], bent), placesOf(whole.parts, bent)];
   const lines = Float32Array.from(whole.edges.getAttribute("position").array);
   const [corner, box] = [new Vector3(), new Box3()];
-  eachOf(whole).forEach(({ edges, own }, at) => {
-    const { start, count } = edges.drawRange;
+  const begins = beginnings(whole.parts);
+  const edge = (triangle: number) => firstFrom(whole.sides, triangle * 3) * 2;
+  eachOf(whole).forEach(({ own }, at) => {
+    const start = edge(begins[at]!);
+    const count = edge(begins[at]! + whole.parts[at]!.triangles) - start;
+    const { cord } = whole.parts[at]!;
+    if (cord) {
+      const [ways, spans] = [spansOf(cord, places), nearestSpans(cord, lines, start, start + count)];
+      for (let one = start; one < start + count; one += 1) {
+        corner.fromArray(lines, one * 3).applyMatrix4(ways[spans[one - start]!]!).toArray(lines, one * 3);
+        box.expandByPoint(corner);
+      }
+      return;
+    }
     for (let one = start; one < start + count; one += 1) corner.fromArray(lines, one * 3).applyMatrix4(poses[at]!).toArray(lines, one * 3);
     box.union(own.clone().applyMatrix4(poses[at]!));
   });

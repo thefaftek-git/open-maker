@@ -549,7 +549,7 @@ def _report(item: Item) -> tuple[Item, str]:
     """What is in a STEP file. One that was added before Open Maker could read them so is read now, once."""
 
     kept = item.place / ".report"
-    if not is_link(kept) and not kept.is_file():
+    if not is_link(kept) and (not kept.is_file() or b"\n2b. " not in kept.read_bytes()):  # one from before teeth and bearings were looked for is made again, once
         item = _model(item, item.place / item.file)
         if item.id:
             item.keep()

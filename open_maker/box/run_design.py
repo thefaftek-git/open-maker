@@ -6,6 +6,7 @@ It lies in a folder of its own because the program can read that folder. Put not
 from __future__ import annotations
 
 import builtins
+import itertools
 import json
 import os
 import platform
@@ -201,7 +202,7 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
 
 
 MOST_PARTS = 200
-SAID = ("lies_on", "opens", "on", "bends", "slides")  # about a part, beside its shape
+SAID = ("lies_on", "opens", "on", "bends", "slides", "cord")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:
@@ -233,6 +234,32 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
         file.write(b"\0" * 80 + sum(one["triangles"] for one in told).to_bytes(4, "little"))
         file.writelines(triangles)
     return told
+
+
+def _drawn_cord(one):  # noqa: ANN001, ANN202
+    if not isinstance(one, dict) or "cord" not in one or "shape" in one:
+        return one
+    return {"shape": _cord(one["cord"], one.get("thick", 2)), **{word: its for word, its in one.items() if word != "thick"}}
+
+
+def _cord(said, thick):  # noqa: ANN001, ANN202  # noqa: ANN001
+    """A cord that is only described: round, from point to point."""
+
+    from build123d import Align, Cylinder, Plane, Sphere, Vector
+
+    through = [Vector(*point) for _, point in (said["through"] if isinstance(said, dict) else said)]
+    if not isinstance(thick, (int, float)) or not 0.1 <= thick <= 200:
+        raise ValueError("thick is how thick a cord is, in millimetres from 0.1 to 200")
+    found = [Plane(origin=at) * Sphere(thick / 2) for at in through[1:-1]]
+    for begin, end in itertools.pairwise(through):
+        way = end - begin
+        if way.length < 1e-6:
+            raise ValueError("a cord goes through different points, one after the other")
+        found.append(Plane(origin=begin, z_dir=way) * Cylinder(thick / 2, way.length, align=(Align.CENTER, Align.CENTER, Align.MIN)))
+    whole = found[0]
+    for one in found[1:]:
+        whole = whole + one
+    return whole
 
 
 def _with_real_ones(shape) -> list | None:  # noqa: ANN001
@@ -401,6 +428,7 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         if _with_real_ones(given):
             given = {"Whole": given}
         if isinstance(given, dict):
+            given = {name: _drawn_cord(one) for name, one in given.items()}
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):
             raise ValueError("build123d could not write the STL")

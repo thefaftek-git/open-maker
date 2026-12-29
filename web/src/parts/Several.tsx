@@ -5,8 +5,9 @@ import type { AreaSelection } from "../api/types";
 import type { Paint } from "../filaments/look";
 import type { PartGeometry } from "../viewer/geometry";
 import { approach, easeInOut, useReducedMotion } from "../viewer/motion";
+import { followAll } from "./cords";
 import { eachOf, nearest } from "./each";
-import { beginnings, lifted, posesOf, shade, spreadOf } from "./pose";
+import { beginnings, lifted, posesOf, shade, spreadOf, stillBent } from "./pose";
 import { ownPaint } from "./own";
 import { together, type Spread } from "./spread";
 import type { Parts } from "./useParts";
@@ -61,6 +62,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
       spreadRef.current = { far, shift: new Vector3(shift.x, shift.z, -shift.y) };
     };
     if (walk) {
+      followAll(geometry.parts, each, []);
       const { poses, there, ...spread } = walk.stand(boxes, geometry.box);
       now.bent = list.map(() => 0); // afterwards they bend again, softly
       asked.current = false;
@@ -71,6 +73,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
     now.apart = follows(now.apart, parts.apart, 0.002);
     now.bent = list.map((_, at): number => follows(now.bent[at] ?? 0, parts.bent[at] ?? 0, 0.1));
     now.open = list.map((_, at): number => (still ? Number(parts.open.has(at)) : approach(now.open[at] ?? 0, Number(parts.open.has(at)), step, OPENS_SECONDS)));
+    followAll(geometry.parts, each, now.bent.map((one) => one * stillBent(now.apart)));
     const there = posesOf(geometry.parts, about?.parts, now.apart, now.open.map(easeInOut), now.bent);
     const poses = now.apart > 0 ? lifted(boxes, there, geometry.box.min.z) : there;
     stand(poses, spreadOf(boxes, poses, geometry.box));
@@ -82,8 +85,12 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   useEffect(() => () => { spreadRef.current = together(); invalidate(); }, [invalidate, spreadRef]);
 
   // Whoever looks for a spot asks this one mesh, and gets an answer from the parts where they are now.
-  const ask = (raycaster: Raycaster, found: Intersection[]) => placesRef.current.forEach(({ mesh }) => mesh.raycast(raycaster, found));
   const begins = beginnings(geometry.parts);
+  const ask = (raycaster: Raycaster, found: Intersection[]) => placesRef.current.forEach(({ at, mesh }) => {
+    const before = found.length;
+    mesh.raycast(raycaster, found);
+    if (geometry.parts[at]?.cord) for (const one of found.slice(before)) one.faceIndex = (one.faceIndex ?? 0) + begins[at]!; // a cord has corners of its own
+  });
   // In one colour each part has a shade of it, to tell them apart. With colours of their own they are shown as they will be.
   const its = (at: number): Paint => (!colour.parts?.[list[at]!.name] && ownPaint(list[at]!, colour)) || (colour.parts ? { ...(colour.parts[list[at]!.name] ?? colour), parts: colour.parts } : { ...colour, hexes: colour.hexes.map((hex) => shade(hex, at)) });
   const shownParts = () => placesRef.current.map(({ mesh }) => mesh);

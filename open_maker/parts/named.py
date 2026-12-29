@@ -12,6 +12,7 @@ import numpy as np
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
 from ..engine.stl import Corners, Triangle
+from . import cords
 
 MOST = 200
 LONGEST_NAME = 40
@@ -31,6 +32,7 @@ class Part(NamedTuple):
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn. With "slides" it goes along that line, in millimetres. With "with" and "times" it goes as another joint does
     real: tuple[dict[str, Any], ...] = ()  # what it is made of, when that came out of a STEP file: {"file", "place", "part", "name", "triangles", "colour", "at"}, one after the other in its triangles
+    cord: dict[str, Any] | None = None  # {"through": [["Frame", [x, y, z]], ["Arm", [x, y, z]]], "stretches": 0.0}: it isn't stiff, and goes through points on other parts. With "winds" some of it lies on a drum
     painted: tuple[tuple[str, int], ...] = ()  # the colours that it has in its STEP file, each with so many triangles
 
     @property
@@ -54,12 +56,15 @@ def read(said: Any, triangles: int) -> list[dict[str, Any]]:
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
         found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _joint(name, one.get("bends"), one.get("slides"))})
+        if one.get("cord") is not None:
+            found[-1]["cord"] = _cord(name, one["cord"])
         if one.get("real") is not None:
             found[-1]["real"] = _runs(name, one["real"], count)
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
     _linked(found)
+    _held(found)
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd("The parts don't add up to the whole design.")
     return found
@@ -110,9 +115,9 @@ def _opens(name: str, said: Any) -> dict[str, Any] | None:
     raise _odd(f"“{name}”: opens has to be a direction with millimetres, like {{\"up\": 40}}, or {{\"turn\": 110, \"round\": [(x, y, z), (x, y, z)]}} with two points on the edge that it turns on. The directions are {', '.join(WAYS)}.")
 
 
-def _edge(name: str, said: Any) -> list[list[float]]:
+def _edge(name: str, said: Any, what: str = "round is the edge it turns on, as two different points (x, y, z) on it") -> list[list[float]]:
     if not isinstance(said, list) or len(said) != 2 or not all(isinstance(end, list) and len(end) == 3 and all(is_number(at) and abs(at) < 10 * FARTHEST_MM for at in end) for end in said) or said[0] == said[1]:
-        raise _odd(f"“{name}”: round is the edge it turns on, as two different points (x, y, z) on it.")
+        raise _odd(f"“{name}”: {what}.")
     return [[float(at) for at in end] for end in said]
 
 
@@ -143,6 +148,52 @@ def _joint(name: str, bends: Any, slides: Any) -> dict[str, Any] | None:
     if not all(map(is_number, (low, high, at))) or not -most <= low <= 0 <= high <= most or high - low < (0.1 if own else 1) or not low <= at <= high:
         raise _odd(f"“{name}”: a joint goes from {-most:g} to {most:g} {unit} at most. 0 is how it is drawn, so 0 has to lie between from and to, and “at” as well.")
     return {"label": label, "round": _edge(name, said[line]), "from": float(low), "to": float(high), "at": float(at), **own}
+
+
+def _cord(name: str, said: Any) -> dict[str, Any]:
+    """The points that it goes through, each with the part that it lies on."""
+
+    how = '"cord" has to be {"through": [("Name of a part", (x, y, z)), ("Name of another", (x, y, z))]}: the points that it goes through, as it is drawn, each with the part that holds it there. "stretches" is by how many percent it may get longer. "winds": {"on": "Drum", "mm": 40} for what a drum with a joint takes in with each turn'
+    if isinstance(said, list):
+        said = {"through": said}
+    through = said.get("through") if isinstance(said, dict) else None
+    if not isinstance(through, list) or set(said) - {"through", "stretches", "winds"} or not 2 <= len(through) <= cords.MOST_POINTS or not all(isinstance(one, list) and len(one) == 2 and _word(one[0]) for one in through):
+        raise _odd(f"“{name}”: {how}. 2 to {cords.MOST_POINTS} points.")
+    for (_, begin), (_, end) in itertools.pairwise(through):
+        _edge(name, [begin, end], "a cord goes through different points (x, y, z), one after the other")
+    stretches, winds = said.get("stretches", 0), said.get("winds")
+    if not is_number(stretches) or not 0 <= stretches <= 2000:
+        raise _odd(f"“{name}”: stretches is by how many percent it may get longer, from 0 to 2000.")
+    if winds is not None and not (isinstance(winds, dict) and set(winds) == {"on", "mm"} and _word(winds["on"]) and is_number(winds["mm"]) and 0 < abs(winds["mm"]) <= FARTHEST_MM):
+        raise _odd(f"“{name}”: {how}.")
+    return {"through": [[_word(part), [float(at) for at in point]] for part, point in through], "stretches": float(stretches), **({"winds": {"on": _word(winds["on"]), "mm": float(winds["mm"])}} if winds else {})}
+
+
+def _held(found: list[dict[str, Any]]) -> None:
+    """A cord is held by other parts, by such as are stiff. It has no place and no joint of its own."""
+
+    stiff = {one["name"].casefold(): one for one in found if not one.get("cord")}
+    for one in found:
+        cord = one.get("cord")
+        if one["on"] is not None and names_a_cord(found, one["on"]):
+            raise _odd(f"“{one['name']}” can't be on “{one['on']}”, which is a cord. Name the part that carries both.")
+        if not cord:
+            continue
+        if one["on"] or one["bends"] or one["opens"]:
+            raise _odd(f"“{one['name']}” is a cord: it goes with the parts that its points lie on, and takes no on, bends, slides or opens.")
+        for point in cord["through"]:
+            if point[0].casefold() not in stiff:
+                raise _odd(f"“{one['name']}”: there is no part “{point[0]}” to hold it, or that is a cord itself.")
+            point[0] = stiff[point[0].casefold()]["name"]
+        if winds := cord.get("winds"):
+            drum = stiff.get(winds["on"].casefold())
+            if drum is None or not drum["bends"] or drum["bends"].get("slides"):
+                raise _odd(f"“{one['name']}”: winds goes on a part that turns by a joint of its own. “{winds['on']}” doesn't.")
+            winds["on"] = drum["name"]
+
+
+def names_a_cord(parts: Iterable[Mapping[str, Any]], name: str) -> bool:
+    return any(one["name"] == name and one.get("cord") for one in parts)
 
 
 def _linked(found: list[dict[str, Any]]) -> None:
@@ -221,7 +272,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], triangles[at : at + one["triangles"]], one["lies_on"], one["opens"], one["on"], one["bends"], tuple(one.get("real") or ()), tuple((str(colour), many) for colour, many in one.get("colours") or colours(one.get("real") or ()))))
+        parts.append(Part(one["name"], triangles[at : at + one["triangles"]], one["lies_on"], one["opens"], one["on"], one["bends"], tuple(one.get("real") or ()), one.get("cord"), tuple((str(colour), many) for colour, many in one.get("colours") or colours(one.get("real") or ()))))
         at += one["triangles"]
     return tuple(parts)
 
@@ -229,7 +280,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"colours": [list(one) for one in part.painted]} if part.painted else {})} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"cord": part.cord} if part.cord else {}), **({"colours": [list(one) for one in part.painted]} if part.painted else {})} for part in parts]
 
 
 def colours(real: Iterable[dict[str, Any]]) -> list[list[Any]]:

@@ -223,3 +223,119 @@ def test_parts_of_two_files_in_one_design(engine: Native, made: tuple[Designs, D
     brought.Item(place.name, "Rig 2.step", "model", file="Rig 2.step", place=place).keep()
     whole, pin = drawn(engine, made[1], 'other = step("Rig 2.step")\nreturn {"Whole": [rig, Pos(500, 0, 0) * other.without("Pivot pin")], "Pin": Pos(500, 0, 0) * other.only("Pivot pin")}').parts
     assert box_of(whole) == [-100, -100, -5, 600, 100, 40] and len(whole.real) == 9 and pin.real[0]["file"] == "Rig 2.step"
+
+
+LIFTED = """return {
+    "Frame": rig.without("Mover"),
+    "Lift": {"shape": rig.only("Pivot pin"), "on": "Frame", "slides": {"along": [(0, 0, 0), (0, 0, 1)], "from": 0, "to": 30, "at": 30, "label": "Lift"}},
+    "Arm": {"shape": rig.only("Arm"), "on": "Lift", "bends": {"round": [(0, 0, 0), (0, 0, 1)], "from": 0, "to": 180, "label": "Arm"}},
+}"""
+
+
+def test_what_only_happens_when_two_joints_move_together(engine: Native, made: tuple[Designs, Design]) -> None:
+    """Up on its lift the arm goes over the post, which ends at z = 40. Down there it runs into it, at the same angle as before."""
+
+    designs, design = made
+    rows = checked(designs, design, designs.add(design, drawn(engine, design, LIFTED), "x"))
+    assert rows["Arm moves"]["status"] == rows["Lift moves"]["status"] == "good"
+    assert rows["Joints moving together"]["status"] == "look" and "In 1 of the groups" in rows["Joints moving together"]["says"]
+    (both,) = [row for row in rows.values() if row["id"].startswith("together-")]
+    by_lift = {float(lift): (float(low), float(high)) for lift, low, high in re.findall(r"at ([\d.]+) mm from ([\d.]+) to ([\d.]+)°", both["says"])}
+    assert both["label"] == "Arm, with Lift" and len(by_lift) == 7 and "“Arm” in Arm and “Frame [1]” in Frame" in both["says"]
+    angle = np.degrees(np.arctan2(70, 10) - np.arcsin(5 / np.hypot(10, 70)))
+    assert all(low == 0 and (abs(high - angle) < 1.5 if lift < 20 else high == 180) for lift, (low, high) in by_lift.items())
+
+
+def test_joints_that_have_nothing_to_do_with_each_other_say_so(engine: Native, made: tuple[Designs, Design]) -> None:
+    designs, design = made
+    rows = checked(designs, design, designs.add(design, drawn(engine, design, LIFTED.replace('"to": 180', '"to": 60')), "x"))
+    assert rows["Joints moving together"]["status"] == "good" and not any(row["id"].startswith("together-") for row in rows.values())
+
+
+CORD = """return {
+    "Frame": rig.without("Mover"), "Pin": {"shape": rig.only("Pivot pin"), "on": "Frame", "bends": {"round": [(0, 0, 0), (0, 0, 1)], "with": "Arm", "times": 2}},
+    "Arm": {"shape": rig.only("Arm"), "on": "Frame", "bends": {"round": [(0, 0, 0), (0, 0, 1)], "from": 0, "to": 90, "label": "Arm"}},
+    "Cord": {"thick": 1, "cord": {"through": [("frame", (0, -90, 25)), ("Arm", (90, -6, 25))], "stretches": 10MORE}},
+}"""
+
+
+def test_a_cord_follows_its_parts_and_says_how_long_it_has_to_be(engine: Native, made: tuple[Designs, Design]) -> None:
+    designs, design = made
+    drawing = drawn(engine, design, CORD.replace("MORE", ""))
+    parts = drawing.parts
+    assert parts[3].cord == {"through": [["Frame", [0, -90, 25]], ["Arm", [90, -6, 25]]], "stretches": 10}
+    there = apart.posed(parts, [np.asarray(part.triangles) for part in parts], {2: 90.0})[3].reshape(-1, 3)
+    assert np.round([there.min(axis=0), there.max(axis=0)]).tolist() == [[-0, -90, 24], [6, 90, 26]] or np.abs(there.max(axis=0) - [6.5, 90, 25.5]).max() < 0.6
+    drawn_long, most = np.hypot(90, 84), np.hypot(6, 180)
+    version = designs.add(design, drawing, "x")
+    assert designs.version(design, version.number).parts[3]["cord"]["stretches"] == 10  # it is kept
+    row = checked(designs, design, version)["Cord: long enough"]
+    assert row["status"] == "look" and f"needs the most at Arm 90°: {most:.4g} mm, {most - drawn_long:.3g} mm more" in row["says"]
+    # A drum that pays it out: 180 degrees of the pin give half of its 130 mm
+    paid = drawn(engine, design, CORD.replace("MORE", ', "winds": {"on": "Pin", "mm": -130}'))
+    assert checked(designs, design, designs.add(design, paid, "x"))["Cord: long enough"]["status"] == "good"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "says"),
+    [
+        ('("frame", (0, -90, 25))', '("Fram", (0, -90, 25))', "there is no part “Fram” to hold it"),
+        ('"thick": 1,', '"thick": 1, "on": "Frame",', "takes no on, bends, slides or opens"),
+        ("10MORE", '10, "winds": {"on": "Frame", "mm": 5}', "turns by a joint of its own"),
+        ('("Arm", (90, -6, 25))', '("Arm", (0, -90, 25))', "different points"),
+    ],
+)
+def test_what_is_wrong_with_a_cord_is_said(engine: Native, made: tuple[Designs, Design], old: str, new: str, says: str) -> None:
+    with pytest.raises(MakerError) as wrong:
+        drawn(engine, made[1], CORD.replace(old, new).replace("MORE", ""))
+    assert says in f"{wrong.value} {wrong.value.traceback}"
+
+
+def test_a_cord_that_would_go_through_a_part_is_seen(engine: Native, made: tuple[Designs, Design]) -> None:
+    """From the front edge to the tip of the arm. Once that points to the back, the post stands between them."""
+
+    designs, design = made
+    body = CORD.replace("(0, -90, 25)", "(0, 60, 35)").replace("(90, -6, 25)", "(90, 6, 35)").replace('"to": 90', '"to": 180').replace("MORE", "")
+    rows = checked(designs, design, designs.add(design, drawn(engine, design, body.replace("(0, 60, 35)", "(60, 95, 35)")), "x"))
+    assert rows["Cord: the way is free"]["status"] == "look" and "“Frame [1]” in Frame" in rows["Cord: the way is free"]["says"]
+
+
+def gear(teeth: int, module: float):  # noqa: ANN201
+    from build123d import Box, Cylinder, Pos, Rot
+
+    root, tip = module * (teeth - 2.5) / 2, module * (teeth + 2) / 2
+    whole = Cylinder(root, 6)
+    for at in range(teeth):
+        whole += Rot(0, 0, 360 * at / teeth) * Pos((root + tip) / 2 - 0.2, 0, 0) * Box(tip - root + 0.4, module * 1.4, 6)
+    return whole - Cylinder(3, 6)
+
+
+def test_teeth_are_counted_and_who_drives_whom(tmp_path: Path) -> None:
+    from build123d import Compound, Cylinder, Pos, Rot, export_step
+
+    small, large, far = gear(12, 2), Pos(36, 0, 0) * Rot(0, 0, 7.5) * gear(24, 2), Pos(-150, 0, 0) * gear(18, 2)
+    plate = Pos(0, 0, 40) * (Cylinder(30, 5) - sum((Rot(0, 0, 36 * at) * Pos(22, 0, 0) * Cylinder(2, 5) for at in range(1, 10)), Pos(22, 0, 0) * Cylinder(2, 5)))
+    for shape, name in ((small, "Pinion"), (large, "Wheel"), (far, "Sprocket"), (plate, "Plate with ten holes")):
+        shape.label = name
+    export_step(Compound(label="Gears", children=[small, large, far, plate]), str(tmp_path / "gears.step"))
+    report = reading.model(tmp_path / "gears.step", "step", tmp_path / "real").report
+    said = report[report.index("2b. WHAT") : report.index("3. THE PARTS")]
+    assert "“Pinion” has 12 teeth" in said and "“Wheel” has 24 teeth" in said and "“Sprocket” has 18 teeth" in said and "ten holes" not in said
+    assert re.search(r"P1 \(12 teeth\) and P2 \(24 teeth\), 36 apart, touch each other like gears.*one turn of P1 is 0\.5 turns of P2", said)
+    assert re.search(r"P1 \(12 teeth\) and P3 \(18 teeth\), 150 apart, lie in one plane", said)
+
+
+def test_the_line_of_a_cord(engine: Native, made: tuple[Designs, Design], tmp_path: Path) -> None:
+    from build123d import Align, Compound, Cylinder, Plane, export_step
+
+    through = [(0.0, 0.0, 0.0), (50.0, 0.0, 0.0), (50.0, 40.0, 0.0), (50.0, 40.0, 30.0)]
+    pieces = [Plane(origin=a, z_dir=tuple(q - p for p, q in zip(a, b, strict=True))) * Cylinder(1, sum(abs(q - p) for p, q in zip(a, b, strict=True)), align=(Align.CENTER, Align.CENTER, Align.MIN)) for a, b in ((through[1], through[0]), (through[2], through[3]), (through[1], through[2]))]
+    cord = Compound(pieces)
+    cord.label = "Cord"
+    place = made[1].folder / "files" / "ba9876543210"
+    place.mkdir()
+    export_step(cord, str(place / "Cord.step"))
+    brought.Item(place.name, "Cord.step", "model", file="Cord.step", place=place).keep()
+    body = 'cord = step("Cord.step")\nline = cord.line()\nline = line if line[0][0] < 1 else line[::-1]\nreturn {"Frame": rig, **{f"At {number}": Pos(*point) * Box(1, 1, 1) for number, point in enumerate(line)}, "Cord": cord}'
+    parts = drawn(engine, made[1], body).parts
+    assert [np.round(np.asarray(part.triangles).reshape(-1, 3).mean(axis=0) * 2).tolist() for part in parts if part.name.startswith("At")] and [[round((a + b) / 2, 2) for a, b in zip(box_of(part)[:3], box_of(part)[3:], strict=True)] for part in parts if part.name.startswith("At")] == [list(point) for point in through]

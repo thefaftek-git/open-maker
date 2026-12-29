@@ -207,6 +207,37 @@ class Real:
         begin, end = foot + way * min(ends), foot + way * max(ends)
         return tuple(round(float(one), 4) for one in begin), tuple(round(float(one), 4) for one in end)
 
+    def line(self) -> list:
+        """The middle of a cord, a cable or a hose that is made of straight round pieces: the points that it goes through, from its one end to its other. For ``cord``."""
+
+        left = []
+        for one in self._which:
+            place = self._place(one)
+            for hole, d, at, along, long in self._file.parts[self._file.places[one[0]]["part"]]["rounds"]:
+                if not hole:
+                    on, way = place[:, :3] @ np.array(at) + place[:, 3], place[:, :3] @ np.array(along) * long / 2
+                    left.append((on - way, on + way, d))
+        if not left:
+            raise ValueError(f"{self._few()} has no round pieces that a line could go through. Give the points yourself, out of low, high and middle.")
+        thick = max(d for *_, d in left)
+
+        def alone(at: int, end: int) -> float:
+            return min((float(np.linalg.norm(left[at][end] - left[other][its])) for other in range(len(left)) if other != at for its in (0, 1)), default=0.0)
+
+        # An end of the whole is an end of a piece with nothing near it.
+        at, end = max(((at, end) for at in range(len(left)) for end in (0, 1)), key=lambda one: alone(*one))
+        points = [left[at][end], left[at][1 - end]]
+        left.pop(at)
+        while left:
+            at, end = min(((at, end) for at in range(len(left)) for end in (0, 1)), key=lambda one: float(np.linalg.norm(left[one[0]][one[1]] - points[-1])))
+            begin, far, _ = left.pop(at)
+            points += [far, begin] if end else [begin, far]
+        kept = [points[0]]
+        for point in points[1:]:
+            if np.linalg.norm(point - kept[-1]) > thick / 2:
+                kept.append(point)
+        return [tuple(round(float(one), 4) for one in point) for point in kept]
+
     def _few(self) -> str:
         names = list(dict.fromkeys(self.names))
         return ", ".join(f'"{one}"' for one in names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")

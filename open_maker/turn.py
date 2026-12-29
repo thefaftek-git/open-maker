@@ -104,7 +104,7 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "look", "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart.", "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {
         "name": "check",
-        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together. With real parts of a STEP file it cuts their exact shapes with each other instead, as they stand and along the way of each joint. That may take some minutes.",
+        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together. With real parts of a STEP file it cuts their exact shapes with each other instead, as they stand, along the way of each joint and with several joints moving together. That may take some minutes.",
         "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
     },
     {

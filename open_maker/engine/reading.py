@@ -116,7 +116,8 @@ def _model(file: Path, kind: str, real: Path | None = None) -> Shape:
     with _job(file, kind, box.why_not() is None, _ONE_MODEL) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
         if kind == "step":
-            shutil.copy(SCRIPTS / "exact.py", root / "exact.py")
+            for name in ("exact.py", "turning.py"):
+                shutil.copy(SCRIPTS / name, root / name)
         job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
         _run_in_python(job, root, MODEL_SECONDS, MODEL_MEMORY)
         try:

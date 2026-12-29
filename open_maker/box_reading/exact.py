@@ -15,6 +15,7 @@ import itertools
 import json
 import math
 import re
+import sys
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -23,10 +24,14 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import turning  # noqa: E402 - it lies beside this one, in the box as well
+
 FINE, COARSE_ANGLE = (0.1, 0.35), 0.9
 MOST_PLACES = 24  # of one part's copies, or of one kind of hole, before the rest is only counted
 MOST_KINDS = 40  # of holes in one part
-MOST_AXES = 60
+MOST_AXES = 150
+COUNT_SECONDS = 90.0  # and for counting teeth
 LOOK_SECONDS = 20.0  # for finding out which holes go through, over all parts
 _NO_NAME = re.compile(r"(\d+|solid|compound|shell|part|product|assembly|open cascade.*|unnamed)?\s*\d*\Z", re.IGNORECASE)
 FULL = 0.95  # of a turn: less is a rounded corner or the end of a slot
@@ -441,14 +446,16 @@ def _turned(place: np.ndarray, first: np.ndarray) -> str:
 
 
 def _told(file: Path, roots: list[Node], parts: list[Part], low: np.ndarray, high: np.ndarray, features: dict[int, list[Round]], weights: dict[int, tuple[int, float, bool]]) -> str:
-    until = time.monotonic() + LOOK_SECONDS
+    until, counts_until = (time.monotonic() + some for some in (LOOK_SECONDS, COUNT_SECONDS))
     kept = {id(part) for part in parts}
-    detail, invalid = [], []
+    detail, invalid, wheels = [], [], {}
     for part in parts:
         kinds, rounds, partly = _rounds(part.shape)
         _goes_through(part.shape, [one for one in rounds if one.hole], until)
         features[part.number] = rounds
         solids, volume, valid = weights[part.number] = _weighed(part.shape)
+        if time.monotonic() < counts_until and (wheel := turning.wheel_of(part.shape, part.points)):
+            wheels[part.number] = wheel
         if not valid:
             invalid.append(f"P{part.number}")
         detail.append(_one(part, kinds, rounds, partly, solids, volume, valid))
@@ -460,9 +467,9 @@ def _told(file: Path, roots: list[Node], parts: list[Part], low: np.ndarray, hig
         "The file describes joints, which are not read here. Work them out from the shared axes below." if joints else "The file holds no joints, as is usual for STEP. What turns or slides has to be worked out from the shared axes below, the names and the shapes.",
         f"The CAD kernel finds a fault in the surfaces of {_few(invalid, 60)}. Their numbers may be a little off." if invalid else "The CAD kernel finds no fault in the surfaces of any part.",
         "It was not checked whether parts are inside each other.",
-        "Order: 1. the tree, 2. the axes that parts share, 3. each part (P1, P2 ...).",
+        "Order: 1. the tree, 2. the axes that parts share, 2b. what probably turns, with teeth and ratios, 3. each part (P1, P2 ...).",
     ]
-    return "\n".join([*head, "", "1. THE TREE. After each part: the middle of its box, one for each copy.", *_lines(roots, kept), "", *_axes(parts, features), "", "3. THE PARTS. Holes and round outsides are given where the first copy sits.", "", "\n\n".join(detail)]) + "\n"
+    return "\n".join([*head, "", "1. THE TREE. After each part: the middle of its box, one for each copy.", *_lines(roots, kept), "", *_axes(parts, features), "", *turning.told(parts, features, wheels), "", "3. THE PARTS. Holes and round outsides are given where the first copy sits.", "", "\n\n".join(detail)]) + "\n"
 
 
 def _lines(nodes: list[Node], kept: set[int], deep: int = 0, shown: dict | None = None) -> list[str]:

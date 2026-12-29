@@ -1,5 +1,6 @@
 import { Vector3 } from "three";
 import type { Mesh } from "../api/types";
+import { nearestSpans, placesOf, spansOf } from "../parts/cords";
 import { beginnings, posesOf } from "../parts/pose";
 
 /** The parts of a design, each for itself, with the joints as somebody left them. A design in one part is one piece. */
@@ -8,13 +9,15 @@ export function piecesOf(mesh: Mesh, bent: readonly number[]): Mesh[] {
   if (parts.length < 2) return [mesh];
   const poses = posesOf(parts, undefined, 0, [], [...bent]);
   const begins = beginnings(parts);
-  return parts.map(({ triangles }, part) => {
+  const places = placesOf(parts, [...bent]);
+  return parts.map(({ triangles, cord }, part) => {
+    const ways = cord && spansOf(cord, places);
     const known = new Map<number, number>();
     const piece: Mesh = { vertices: [], indices: [] };
     for (const corner of mesh.indices.slice(begins[part]! * 3, (begins[part]! + triangles) * 3)) {
       if (!known.has(corner)) {
         known.set(corner, known.size);
-        piece.vertices.push(...new Vector3().fromArray(mesh.vertices, corner * 3).applyMatrix4(poses[part]!).toArray());
+        piece.vertices.push(...new Vector3().fromArray(mesh.vertices, corner * 3).applyMatrix4(ways ? ways[nearestSpans(cord, mesh.vertices, corner, corner + 1)[0]!]! : poses[part]!).toArray());
       }
       piece.indices.push(known.get(corner)!);
     }

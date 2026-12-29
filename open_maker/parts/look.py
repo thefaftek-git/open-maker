@@ -8,7 +8,7 @@ import numpy as np
 
 from .. import checks
 from ..engine import picture
-from . import fit
+from . import fit, poses
 from .apart import at_first, posed, pulled
 from .bed import in_words, laid, lying, says
 from .measure import Measured, in_the_air
@@ -56,7 +56,7 @@ def together(parts: Sequence[Part], measured: Measured) -> list[Row]:
         bends = measured.bends[at]
         if bends and part.bends:
             found.append(_row(f"bends-{at + 1}", f"{part.bends['label']} bends", False, f"Bent by {bends[2]:g} degrees, “{bends[0]}” runs into “{bends[1]}”. Let it bend less far, or make room."))
-    return found
+    return found + [_row(*row) for row in poses.cord_rows(parts)]
 
 
 def _row(name: str, label: str, good: bool, sentence: str) -> Row:
