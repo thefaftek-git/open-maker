@@ -13,6 +13,8 @@ from ..designs import Design, Designs, Version
 from ..engine import picture
 from ..engine.geometry import binary_stl
 from ..engine.stl import Corners, Triangle
+from ..made import look as weight
+from ..made.weigh import weighed
 from ..spot import Spot
 from . import apart, clash, look, rays, save
 from .measure import measured
@@ -42,7 +44,8 @@ def rows(designs: Designs, design: Design, version: Version) -> list[dict[str, s
 
     parts = _parts(designs, design, version)
     if any(part.is_real for part in parts):
-        return clash.rows(version, designs.triangles(design, version), files_of(design), lambda name, content: designs.keep_with(design, version.number, name, content))
+        found = clash.rows(version, designs.triangles(design, version), files_of(design), lambda name, content: designs.keep_with(design, version.number, name, content))
+        return [*weight.rows(weighed(design, version, designs.triangles(design, version))), *found]
     return look.rows(parts, measured(design.id, version.number, parts)) if parts else checks.look(designs.triangles(design, version))
 
 

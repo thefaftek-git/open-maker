@@ -32,7 +32,7 @@ class Part(NamedTuple):
     opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
     bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn. With "slides" it goes along that line, in millimetres. With "with" and "times" it goes as another joint does, or as several do
-    real: tuple[dict[str, Any], ...] = ()  # what it is made of, when that came out of a STEP file: {"file", "place", "part", "name", "triangles", "colour", "at"}, one after the other in its triangles
+    real: tuple[dict[str, Any], ...] = ()  # what it is made of, when that came out of a STEP file: {"file", "place", "part", "name", "triangles", "colour", "at", "mm3"}, one after the other in its triangles
     cord: dict[str, Any] | None = None  # {"through": [["Frame", [x, y, z]], ["Arm", [x, y, z]]], "stretches": 0.0}: it isn't stiff, and goes through points on other parts. With "winds" some of it lies on a drum
     painted: tuple[tuple[str, int], ...] = ()  # the colours that it has in its STEP file, each with so many triangles
 
@@ -318,7 +318,7 @@ def _runs(name: str, said: Any, triangles: int) -> list[dict[str, Any]]:
         if not (isinstance(at, list) and len(at) == 3 and all(isinstance(row, list) and len(row) == 4 and all(map(is_number, row)) for row in at)) or type(one.get("place")) is not int or type(one.get("part")) is not int:
             raise _odd(f"“{name}”: Open Maker could not read what it is made of.")
         colour = one.get("colour")
-        found.append({"file": _word(one["file"])[:300], "place": one["place"], "part": one["part"], "name": _word(one.get("name"))[:80], "triangles": count, "colour": colour if isinstance(colour, str) and ALIKE_COLOURS.match(colour) else "", "at": at})
+        found.append({"file": _word(one["file"])[:300], "place": one["place"], "part": one["part"], "name": _word(one.get("name"))[:80], "triangles": count, "colour": colour if isinstance(colour, str) and ALIKE_COLOURS.match(colour) else "", "at": at, **({"mm3": float(one["mm3"])} if is_number(one.get("mm3")) and one["mm3"] > 0 else {})})
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd(f"“{name}”: what it is made of doesn't add up.")
     return found

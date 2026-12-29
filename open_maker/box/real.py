@@ -287,7 +287,7 @@ class Real:
         for one in self._which:
             place = self._file.places[one[0]]
             self._file.used[one[0]] = self._file.used.get(one[0], 0) + 1
-            said.append({"file": self._file.name, "place": one[0], "part": place["part"], "name": place["name"], "triangles": len(self._file.meshes[place["part"]]), "colour": place["colour"], "at": np.round(self._place(one), 7).tolist()})
+            said.append({"file": self._file.name, "place": one[0], "part": place["part"], "name": place["name"], "triangles": len(self._file.meshes[place["part"]]), "colour": place["colour"], "at": np.round(self._place(one), 7).tolist(), "mm3": round(abs(self._file.parts[place["part"]]["mm3"]), 3)})
         return said
 
     def _place(self, one: tuple) -> np.ndarray:
