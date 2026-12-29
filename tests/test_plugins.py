@@ -708,7 +708,7 @@ def test_every_card_says_enough_in_few_words(tmp_path: Path) -> None:
 MAY_START = re.compile(
     r"([A-Z_]+=\S+ )*("
     r"uvx --exclude-newer \d{4}-\d\d-\d\dT00:00:00Z [a-z0-9-]+==\d+(\.\d+)+( mcp| --transport stdio| --core --workspace HOME[/\\]\.mesh-repair-workspace)?"
-    r"|(cmd /c )?npx -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # it needs nothing else, and works only in this folder
+    r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p sculta-3d@\d+\.\d+\.\d+ sculta-mcp --root HOME[/\\]Downloads"  # works only in this folder
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p platformio-mcp@\d+\.\d+\.\d+ platformio-mcp"
     r"|(cmd /c )?npx --before=\d{4}-\d\d-\d\dT00:00:00Z -y -p mcp-remote@\d+\.\d+\.\d+ mcp-remote http://127\.0\.0\.1:\d+/mcp --transport http-only"  # a bridge to a program on this computer, never to one elsewhere
     r"|(python3 |py -3 )?(/Applications|/opt|HOME)[/\\][^ ]+( mcp)?"
@@ -722,6 +722,7 @@ def test_our_list_starts_nothing_that_could_be_something_else_tomorrow(tmp_path:
     monkeypatch.setattr(Path, "home", lambda: Path("HOME"))
     starts = {card["name"]: program["starts"] for card in plugins(tmp_path)[0].all() for program in card["programs"]}
     assert len(starts) > 5 and [start for start in starts.values() if not MAY_START.fullmatch(start)] == []
+    assert starts["solidcraft"].startswith("SOLIDCRAFT_NO_DOWNLOAD=1 uvx ")  # else it fetches its program from a page where somebody could put another one
     assert starts["sculta"].startswith("cmd /c npx") == (system == "win32")  # npx is no program there, but a script
     assert {"darwin": "/Applications/", "win32": "HOME\\AppData\\", "linux": "/opt/"}[system] in starts["pancakeslicer"]
 

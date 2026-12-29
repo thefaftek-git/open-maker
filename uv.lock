@@ -791,22 +791,22 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-client-protocol", specifier = ">=1.1,<2" },
-    { name = "anthropic", specifier = ">=1.15,<2" },
+    { name = "agent-client-protocol", specifier = "==1.1.0" },
+    { name = "anthropic", specifier = "==1.17.0" },
     { name = "build123d", specifier = "==0.11.1" },
     { name = "coacd", marker = "platform_machine == 'arm64' or sys_platform != 'darwin'", specifier = "==1.0.14" },
     { name = "gmsh", marker = "platform_machine == 'x86_64' or sys_platform == 'darwin'", specifier = "==5.0.0" },
     { name = "mujoco-core", marker = "platform_machine == 'arm64' or sys_platform != 'darwin'", specifier = "==4.2.0" },
-    { name = "numpy", specifier = ">=2" },
-    { name = "pillow", marker = "sys_platform != 'darwin'", specifier = ">=13,<14" },
-    { name = "pypdfium2", marker = "sys_platform != 'darwin'", specifier = ">=5.16,<6" },
+    { name = "numpy", specifier = "==2.5.5" },
+    { name = "pillow", marker = "sys_platform != 'darwin'", specifier = "==13.0.0" },
+    { name = "pypdfium2", marker = "sys_platform != 'darwin'", specifier = "==5.16.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
-    { name = "pytest", specifier = ">=9" },
-    { name = "ruff", specifier = ">=0.14" },
+    { name = "pytest", specifier = "==9.2.0" },
+    { name = "ruff", specifier = "==0.17.8" },
     { name = "zizmor", specifier = "==1.33.1" },
 ]
 

@@ -56,9 +56,13 @@ npm run build                       # before you commit, because the built page 
 
 If you add or change a library, please run `uv run python tools/third_party.py` as well. It updates the list of licences.
 
+Everything that we take from others is locked to one version and to the checksum of its file. npm takes no package that is younger than a week, because most of those that somebody has tampered with are found within days. `tests/test_packages.py` looks after that.
+
 ## What GitHub checks
 
 Everything is checked in your pull request, and it can be merged once **All checks** is green. That takes a few minutes. After the merge nothing runs a second time, so your branch has to contain the newest `main`: if it doesn't, press *Update branch* on the page of your pull request.
+
+Somebody else reads every pull request before it is merged, so please make that easy: say what is different now, and show it with a screenshot or a small diagram.
 
 It goes onto `main` as one single commit, and the title and the text of your pull request become what people read there later. So several people who work together send a pull request each, and everybody is the author of their own.
 
@@ -68,7 +72,7 @@ You only wait for what your change can break. `tools/what_changed.sh` decides th
 - **When you change the page:** its tests, and whether the built page matches its source.
 - **When you change a library:** whether the list of licences is complete, and whether anybody knows of a hole in one that we ship.
 - **When you change anything that runs:** all tests on a Mac, including the ones that draw and the ones that try to get out of the locked box. Four Macs share them. If one stays "queued" for a long time, GitHub has no Mac free at the moment. That's not your fault.
-- **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && npm test` in `desktop`.
+- **When you change the app or anything it shows:** the app's own tests on two more Macs, on Windows and on Linux. They don't open a window. The installer for Windows and the package for Linux are made, installed, tried and removed again, too. You can run them yourself with `npm ci && node node_modules/electron/install.js && npm test` in `desktop`.
 - **And all tests on Linux and on Windows,** for the same changes, on four more computers each. If you change `engine/box_windows.py` or `system.py` and have Windows yourself, `tests/test_box.py` and `tests/test_windows.py` tell you the most, and sooner.
 - **When you change code:** GitHub's own search for security holes. It reports what it finds, but it doesn't block the merge.
 
