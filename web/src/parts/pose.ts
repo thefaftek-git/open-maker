@@ -10,9 +10,11 @@ export interface PartOfDesign {
   /** The part that carries it: when that one moves, this one goes along. */
   on?: string | null;
   bends?: Bends | null;
+  /** What came out of a STEP file has its own colours there: each with so many triangles, one after the other. */
+  colours?: [string, number][];
 }
 
-/** A joint, by which a part turns on the one that carries it. All in degrees from how it is drawn, by the rule of the right hand. */
+/** A joint, by which a part turns on the one that carries it, in degrees from how it is drawn, by the rule of the right hand. One that slides goes along its line, in millimetres. */
 export interface Bends {
   label: string;
   /** Two points on its axis, in the program's own millimetres. */
@@ -21,6 +23,25 @@ export interface Bends {
   to: number;
   /** How it stands at first. */
   at: number;
+  slides?: boolean;
+  /** The part whose joint drives this one, as a gear or a belt does, and how much further this one goes than that one. */
+  with?: string;
+  times?: number;
+}
+
+/** How far each joint goes when some of them were moved: `set` has a number for each part, and those that another one drives go along with it. */
+export function driven(parts: PartOfDesign[], set: readonly number[]): number[] {
+  const names = new Map(parts.map((part, at) => [part.name, at]));
+  return parts.map((part, at) => {
+    let [one, times]: [number, number] = [at, 1];
+    for (let steps = 0; steps < parts.length; steps += 1) {
+      const its = parts[one]?.bends;
+      const next = its?.with === undefined ? undefined : names.get(its.with);
+      if (next === undefined) break;
+      [one, times] = [next, times * (its!.times ?? 1)];
+    }
+    return part.bends ? (set[one] ?? 0) * times : 0;
+  });
 }
 
 /** How a part moves, as `open_maker/parts/page.py` found it out. In the program's own millimetres, Z up. */
@@ -58,7 +79,7 @@ export function posesOf(parts: PartOfDesign[], moves: Moves[] | undefined, apart
   const isBent = parts.some((part, at) => part.bends && bent[at]);
   const [straight, away] = isBent ? [Math.min(1, apart / STRAIGHTENS), Math.max(0, (apart - STRAIGHTENS) / (1 - STRAIGHTENS))] : [0, apart];
   const left = 1 - straight * straight * (3 - 2 * straight);
-  const own = parts.map((part, at) => (part.bends ? turned(part.bends.round, (bent[at] ?? 0) * left) : poseOf(moves?.[at] && { ...moves[at], move: [0, 0, 0] }, 0, open[at] ?? 0)));
+  const own = parts.map((part, at) => (part.bends ? jointed(part.bends, (bent[at] ?? 0) * left) : poseOf(moves?.[at] && { ...moves[at], move: [0, 0, 0] }, 0, open[at] ?? 0)));
   const names = new Map(parts.map((part, at) => [part.name, at]));
   const off = parts.map((_, at) => (moves?.[at] ? poseOf({ ...moves[at], opens: null }, away, 0) : new Matrix4()));
   return parts.map((_, at) => {
@@ -72,6 +93,8 @@ export function posesOf(parts: PartOfDesign[], moves: Moves[] | undefined, apart
     return pose.premultiply(way);
   });
 }
+
+const jointed = ({ round, slides }: Bends, far: number) => (slides ? new Matrix4().makeTranslation(vector(round[1]!).sub(vector(round[0]!)).normalize().multiplyScalar(far)) : turned(round, far));
 
 const turned = ([from, to]: number[][], degrees: number) => {
   const at = vector(from!);

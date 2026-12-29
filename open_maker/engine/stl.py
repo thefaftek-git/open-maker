@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import math
 import struct
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import numpy as np
 
 Triangle = tuple[
     tuple[float, float, float],
@@ -17,7 +21,51 @@ Triangle = tuple[
 DEFAULT_WELD_MM = 1e-3
 
 
-def _read_binary_stl(data: bytes) -> list[Triangle] | None:
+class Corners(Sequence[Triangle]):
+    """Triangles as numbers in one block. It reads like a list of them, and a million of them take a moment and not a minute.
+
+    ``numbers`` is an array of n x 3 x 3. Whoever has much to do with all of them takes that one, or ``np.asarray(...)``.
+    """
+
+    __slots__ = ("numbers",)
+
+    def __init__(self, numbers: np.ndarray) -> None:
+        self.numbers = numbers
+
+    def __len__(self) -> int:
+        return len(self.numbers)
+
+    def __getitem__(self, at: Any) -> Any:
+        return Corners(self.numbers[at]) if isinstance(at, slice) else tuple(map(tuple, self.numbers[at].tolist()))
+
+    def __iter__(self) -> Iterator[Triangle]:
+        for start in range(0, len(self.numbers), 10_000):
+            for face in self.numbers[start : start + 10_000].tolist():
+                yield tuple(map(tuple, face))  # type: ignore[misc]
+
+    def __array__(self, dtype: Any = None, copy: Any = None) -> np.ndarray:
+        import numpy as np
+
+        return np.array(self.numbers, dtype=dtype, copy=copy) if copy is not None else np.asarray(self.numbers, dtype=dtype)
+
+    def __eq__(self, other: object) -> bool:
+        import numpy as np
+
+        if isinstance(other, Corners):
+            return bool(np.array_equal(self.numbers, other.numbers))
+        return list(self) == list(other) if isinstance(other, (list, tuple)) else NotImplemented
+
+    __hash__ = None  # type: ignore[assignment]
+
+    @staticmethod
+    def joined(some: Iterable[Sequence[Triangle]]) -> Corners:
+        import numpy as np
+
+        each = [np.asarray(one, dtype=np.float64).reshape(-1, 3, 3) for one in some]
+        return Corners(np.concatenate(each) if each else np.zeros((0, 3, 3)))
+
+
+def _read_binary_stl(data: bytes) -> Corners | None:
     if len(data) < 84:
         return None
     triangle_count = struct.unpack_from("<I", data, 80)[0]
@@ -30,17 +78,7 @@ def _read_binary_stl(data: bytes) -> list[Triangle] | None:
     if not np.isfinite(corners).all():
         raise ValueError("A corner in the STL lies nowhere")
 
-    triangles: list[Triangle] = []
-    offset = 84
-    for _ in range(triangle_count):
-        offset += 12
-        triangle = []
-        for _vertex in range(3):
-            triangle.append(struct.unpack_from("<fff", data, offset))
-            offset += 12
-        offset += 2
-        triangles.append(tuple(triangle))
-    return triangles
+    return Corners(corners.astype(np.float64))
 
 
 def _read_ascii_stl(data: bytes) -> list[Triangle]:
@@ -170,7 +208,7 @@ def _read_ascii_stl(data: bytes) -> list[Triangle]:
     )
 
 
-def read_stl_bytes(data: bytes) -> tuple[str, list[Triangle]]:
+def read_stl_bytes(data: bytes) -> tuple[str, Sequence[Triangle]]:
     """The format, ``binary`` or ``ascii``, and the triangles."""
 
     binary_triangles = _read_binary_stl(data)
@@ -184,6 +222,8 @@ def read_stl_bytes(data: bytes) -> tuple[str, list[Triangle]]:
 def binary_stl_bytes(triangles: Iterable[Triangle], header: bytes) -> bytes:
     """Encode triangles as binary STL, refusing what float32 or the count field cannot hold."""
 
+    if isinstance(triangles, Corners):
+        return _in_one_go(triangles, header)
     mesh = list(triangles)
     if len(mesh) > 0xFFFFFFFF:
         raise ValueError("Mesh has too many triangles for binary STL")
@@ -207,9 +247,25 @@ def binary_stl_bytes(triangles: Iterable[Triangle], header: bytes) -> bytes:
     return bytes(payload)
 
 
+def _in_one_go(triangles: Corners, header: bytes) -> bytes:
+    import numpy as np
+
+    if len(triangles) > 0xFFFFFFFF:
+        raise ValueError("Mesh has too many triangles for binary STL")
+    facets = np.zeros(len(triangles), dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("more", "<u2")])
+    with np.errstate(over="ignore"):
+        facets["corners"] = triangles.numbers
+    if np.isinf(facets["corners"]).any() and np.isfinite(triangles.numbers).all():
+        raise ValueError("Mesh coordinates cannot be represented by binary STL")
+    return b"".join((header[:80].ljust(80, b"\0"), struct.pack("<I", len(triangles)), facets.tobytes()))
+
+
 def mesh_dimensions(triangles: Iterable[Triangle]) -> tuple[float, float, float]:
     """How long, deep and high it is."""
 
+    if isinstance(triangles, Corners) and len(triangles):
+        flat = triangles.numbers.reshape(-1, 3)
+        return tuple((flat.max(axis=0) - flat.min(axis=0)).tolist())
     points = [point for triangle in triangles for point in triangle]
     if not points:
         raise ValueError("An empty mesh has no dimensions")

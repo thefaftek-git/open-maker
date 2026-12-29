@@ -72,7 +72,7 @@ def test_what_an_ai_says_is_read_with_care() -> None:
         ([BOX, SHUT, LID], "Step 2 fastens “Lid”, which is not there yet"),
         ([BOX], "No step says where these come in: Lid"),
         ([BOX, {**LID, "from": {"away": 4}}], "from has to be where it comes from"),
-        ([BOX, {**LID, "from": {"up": 5000}}], "from has to be where it comes from"),
+        ([BOX, {**LID, "from": {"up": 50000}}], "from has to be where it comes from"),
         ([BOX, {**LID, "says": " "}], "Step 2: says is missing"),
         ([BOX, {**LID, "says": "x" * 161}], "160 letters at most"),
         ([BOX, {**LID, "needs": [{"what": ""}]}], "what it is"),

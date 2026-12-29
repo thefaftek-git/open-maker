@@ -7,6 +7,7 @@ import type { PartGeometry } from "../viewer/geometry";
 import { approach, easeInOut, useReducedMotion } from "../viewer/motion";
 import { eachOf, nearest } from "./each";
 import { beginnings, lifted, posesOf, shade, spreadOf } from "./pose";
+import { ownPaint } from "./own";
 import { together, type Spread } from "./spread";
 import type { Parts } from "./useParts";
 
@@ -84,7 +85,7 @@ export function Several({ geometry, parts, colour, cut, dimmed, dark, surface, s
   const ask = (raycaster: Raycaster, found: Intersection[]) => placesRef.current.forEach(({ mesh }) => mesh.raycast(raycaster, found));
   const begins = beginnings(geometry.parts);
   // In one colour each part has a shade of it, to tell them apart. With colours of their own they are shown as they will be.
-  const its = (at: number): Paint => (colour.parts ? { ...(colour.parts[list[at]!.name] ?? colour), parts: colour.parts } : { ...colour, hexes: colour.hexes.map((hex) => shade(hex, at)) });
+  const its = (at: number): Paint => (!colour.parts?.[list[at]!.name] && ownPaint(list[at]!, colour)) || (colour.parts ? { ...(colour.parts[list[at]!.name] ?? colour), parts: colour.parts } : { ...colour, hexes: colour.hexes.map((hex) => shade(hex, at)) });
   const shownParts = () => placesRef.current.map(({ mesh }) => mesh);
   const partAt = (triangle: number) => {
     const whose = begins.findLastIndex((from) => from <= triangle);

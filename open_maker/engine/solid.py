@@ -7,12 +7,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+import numpy as np
+
 from .box import left
 from .closed import is_closed, welded, without_empty_faces
 from .errors import MakerError
 from .geometry import binary_stl
 from .program import safe_traceback
-from .stl import Triangle, read_stl_bytes
+from .stl import Corners, Triangle, read_stl_bytes
 
 
 def proven(stl_path: Path) -> "Built":
@@ -32,6 +34,13 @@ def proven_each(stl_path: Path, parts: Sequence[tuple[str, int]]) -> list["Built
         each.append(_closed(mine, binary_stl(mine), f"The part “{name}”"))
         at += count
     return each
+
+
+def taken_as_they_are(stl_path: Path) -> "Built":
+    """Parts of somebody's STEP file. They are not drawn here, so an open edge in one of them is nothing to refuse: it is only said."""
+
+    triangles, stl = _read(stl_path)
+    return Built(triangles, stl, ())
 
 
 def _read(stl_path: Path) -> tuple[list[Triangle], bytes]:
@@ -77,6 +86,7 @@ class Built(NamedTuple):
 
 # Decimal places (mm) every vertex coordinate is snapped to: a 1e-5 mm grid.
 VERTEX_GRID_DECIMALS = 5
+PLENTY = 100_000  # from here on it is done in one go, whose last digit may be another one
 
 
 def _own_stl(triangles: list[Triangle]) -> bytes:
@@ -88,4 +98,6 @@ def _own_stl(triangles: list[Triangle]) -> bytes:
     solid. Rounding welds those copies without changing the shape, and "+ 0.0" turns -0.0 into 0.0.
     """
 
+    if isinstance(triangles, Corners) and len(triangles) > PLENTY:
+        return binary_stl(Corners(np.round(triangles.numbers, VERTEX_GRID_DECIMALS) + 0.0))
     return binary_stl([tuple(tuple(round(value, VERTEX_GRID_DECIMALS) + 0.0 for value in corner) for corner in triangle) for triangle in triangles])

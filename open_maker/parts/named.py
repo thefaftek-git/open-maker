@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import itertools
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
+import numpy as np
+
 from ..engine.errors import MakerError
 from ..engine.geometry import is_number, size_mm, viewer_mesh
-from ..engine.stl import Triangle
+from ..engine.stl import Corners, Triangle
 
-MOST = 12
+MOST = 200
 LONGEST_NAME = 40
-FARTHEST_MM = 1000.0
+FARTHEST_MM = 10_000.0
+MOST_TURNS = 3600.0  # degrees that a joint goes one way: a wheel turns more than once
+ALIKE_COLOURS = re.compile(r"#[0-9a-f]{6}\Z")
 # A side of a part, and the way out of there. An AI may write either word.
 WAYS: dict[str, tuple[int, int, int]] = {"up": (0, 0, 1), "down": (0, 0, -1), "left": (-1, 0, 0), "right": (1, 0, 0), "front": (0, -1, 0), "back": (0, 1, 0)}
 SIDES = {"bottom": "down", "top": "up", "left": "left", "right": "right", "front": "front", "back": "back"}
@@ -19,11 +25,17 @@ SIDES = {"bottom": "down", "top": "up", "left": "left", "right": "right", "front
 
 class Part(NamedTuple):
     name: str
-    triangles: list[Triangle]  # where it sits when everything is put together
+    triangles: Sequence[Triangle]  # where it sits when everything is put together
     lies_on: str = "bottom"  # the side of it that lies on the bed: one of SIDES
     opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
-    bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn
+    bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn. With "slides" it goes along that line, in millimetres. With "with" and "times" it goes as another joint does
+    real: tuple[dict[str, Any], ...] = ()  # what it is made of, when that came out of a STEP file: {"file", "place", "part", "name", "triangles", "colour", "at"}, one after the other in its triangles
+    painted: tuple[tuple[str, int], ...] = ()  # the colours that it has in its STEP file, each with so many triangles
+
+    @property
+    def is_real(self) -> bool:
+        return bool(self.painted)
 
 
 def read(said: Any, triangles: int) -> list[dict[str, Any]]:
@@ -41,10 +53,13 @@ def read(said: Any, triangles: int) -> list[dict[str, Any]]:
             raise _odd(f"Two parts are called “{name}”. Give each its own name.")
         if type(count) is not int or count < 1:
             raise _odd(f"The part “{name}” is empty.")
-        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _bends(name, one.get("bends"))})
+        found.append({"name": name, "triangles": count, "lies_on": _side(name, one.get("lies_on")), "opens": _opens(name, one.get("opens")), "on": one.get("on"), "bends": _joint(name, one.get("bends"), one.get("slides"))})
+        if one.get("real") is not None:
+            found[-1]["real"] = _runs(name, one["real"], count)
         if found[-1]["opens"] and found[-1]["bends"]:
             raise _odd(f"“{name}” either opens or bends. Say only one of both.")
     _carried(found)
+    _linked(found)
     if sum(one["triangles"] for one in found) != triangles:
         raise _odd("The parts don't add up to the whole design.")
     return found
@@ -101,17 +116,100 @@ def _edge(name: str, said: Any) -> list[list[float]]:
     return [[float(at) for at in end] for end in said]
 
 
-def _bends(name: str, said: Any) -> dict[str, Any] | None:
-    if said is None:
+def _joint(name: str, bends: Any, slides: Any) -> dict[str, Any] | None:
+    """How it turns or slides. What the program says of either becomes one and the same here, as it is kept."""
+
+    if bends is None and slides is None:
         return None
-    if not isinstance(said, dict) or not {"round", "from", "to"} <= set(said) <= {"round", "from", "to", "at", "label"}:
-        raise _odd(f"“{name}”: bends has to be {{\"round\": [(x, y, z), (x, y, z)], \"from\": -30, \"to\": 80}}: two points on the axis of the joint, and how far it goes both ways in degrees. \"at\" says how it stands at first, and \"label\" what one calls this joint.")
-    low, high, at, label = said["from"], said["to"], said.get("at", 0), _word(said.get("label", name))
-    if not all(map(is_number, (low, high, at))) or not -180 <= low <= 0 <= high <= 180 or high - low < 1 or not low <= at <= high:
-        raise _odd(f"“{name}”: a joint bends from -180 to 180 degrees at most. 0 is how it is drawn, so 0 has to lie between from and to, and “at” as well.")
+    if bends is not None and slides is not None:
+        raise _odd(f"“{name}” either bends or slides. For both, make two parts of it: one that slides, and one on it that bends.")
+    if isinstance(bends, dict) and bends.get("slides") is True:  # as it is kept
+        slides, bends = {"along" if key == "round" else key: value for key, value in bends.items() if key != "slides"}, None
+    said, line, unit = (bends, "round", "degrees") if slides is None else (slides, "along", "millimetres")
+    how = f"{{\"{line}\": [(x, y, z), (x, y, z)], \"from\": -30, \"to\": 80}}: two points on {'the axis of the joint' if slides is None else 'the line that it slides along'}, and how far it goes both ways in {unit}. \"at\" says how it stands at first, and \"label\" what one calls this joint. If another joint drives it: {{\"{line}\": [...], \"with\": \"Name of that part\", \"times\": -0.5}}"
+    if not isinstance(said, dict) or not {line} <= set(said) <= {line, "from", "to", "at", "label", "with", "times"} or not ({"from", "to"} <= set(said) or "with" in said):
+        raise _odd(f"“{name}”: {'bends' if slides is None else 'slides'} has to be {how}.")
+    label = _word(said.get("label", name))
     if not 1 <= len(label) <= LONGEST_NAME:
         raise _odd(f"“{name}”: the label of a joint has 1 to {LONGEST_NAME} letters.")
-    return {"label": label, "round": _edge(name, said["round"]), "from": float(low), "to": float(high), "at": float(at)}
+    own = {"slides": True} if slides is not None else {}
+    if "with" in said:
+        times = said.get("times", 1)
+        if not is_number(times) or not times or abs(times) > 10_000 or not _word(said["with"]):
+            raise _odd(f"“{name}”: with is the name of the part whose joint drives this one, and times is how much further this one goes than that one.")
+        return {"label": label, "round": _edge(name, said[line]), "from": 0.0, "to": 0.0, "at": 0.0, **own, "with": said["with"], "times": float(times)}
+    low, high, at = said["from"], said["to"], said.get("at", 0)
+    most = FARTHEST_MM if own else MOST_TURNS
+    if not all(map(is_number, (low, high, at))) or not -most <= low <= 0 <= high <= most or high - low < (0.1 if own else 1) or not low <= at <= high:
+        raise _odd(f"“{name}”: a joint goes from {-most:g} to {most:g} {unit} at most. 0 is how it is drawn, so 0 has to lie between from and to, and “at” as well.")
+    return {"label": label, "round": _edge(name, said[line]), "from": float(low), "to": float(high), "at": float(at), **own}
+
+
+def _linked(found: list[dict[str, Any]]) -> None:
+    """A joint that another one drives, as gears and belts do: it stands and ends where that one takes it."""
+
+    joints = {one["name"].casefold(): one for one in found if one["bends"]}
+    for one in joints.values():
+        if "with" in one["bends"]:
+            leads = joints.get(_word(one["bends"]["with"]).casefold())
+            if leads is None or leads is one:
+                raise _odd(f"“{one['name']}”: with has to be the name of another part that has a joint. {', '.join(repr(other['name']) for other in joints.values() if other is not one) or 'None'} has one.")
+            one["bends"]["with"] = leads["name"]
+    for one in joints.values():
+        first, times = driver({part["name"]: part["bends"] for part in joints.values()}, one["name"])
+        if not first:
+            raise _odd(f"“{one['name']}” is driven by a joint that it drives itself.")
+        if first != one["name"]:
+            leads = joints[first.casefold()]["bends"]
+            ends = sorted((leads["from"] * times, leads["to"] * times))
+            one["bends"].update({"from": ends[0] + 0.0, "to": ends[1] + 0.0, "at": leads["at"] * times + 0.0})
+
+
+def driver(joints: Mapping[str, dict[str, Any]], name: str) -> tuple[str, float]:
+    """The joint that moves this one in the end, and how much further this one goes. No name if they go round in a circle."""
+
+    times = 1.0
+    for _ in range(len(joints) + 1):
+        its = joints[name]
+        if "with" not in its:
+            return name, times
+        name, times = its["with"], times * its["times"]
+    return "", 0.0
+
+
+def driven(parts: Sequence[Any], set_to: Mapping[str, float]) -> dict[str, float]:
+    """``set_to``: some joints by the names of their parts. The same, and all that go along with them."""
+
+    joints = {part["name"]: part["bends"] for part in parts if part["bends"]}
+    found = {}
+    for name in joints:
+        first, times = driver(joints, name)
+        if first in set_to:
+            found[name] = set_to[first] * times + 0.0
+    return found
+
+
+def _runs(name: str, said: Any, triangles: int) -> list[dict[str, Any]]:
+    """What came out of a STEP file. The names in it are somebody else's words, so they are cut short."""
+
+    if not isinstance(said, list) or not said or len(said) > 200_000:
+        raise _odd(f"“{name}”: Open Maker could not read what it is made of.")
+    found: list[dict[str, Any]] = []
+    for one in said:
+        count = one.get("triangles") if isinstance(one, dict) else None
+        if type(count) is not int or count < 0:
+            raise _odd(f"“{name}”: Open Maker could not read what it is made of.")
+        if "file" not in one:
+            found.append({"triangles": count})
+            continue
+        at = one.get("at")
+        if not (isinstance(at, list) and len(at) == 3 and all(isinstance(row, list) and len(row) == 4 and all(map(is_number, row)) for row in at)) or type(one.get("place")) is not int or type(one.get("part")) is not int:
+            raise _odd(f"“{name}”: Open Maker could not read what it is made of.")
+        colour = one.get("colour")
+        found.append({"file": _word(one["file"])[:300], "place": one["place"], "part": one["part"], "name": _word(one.get("name"))[:80], "triangles": count, "colour": colour if isinstance(colour, str) and ALIKE_COLOURS.match(colour) else "", "at": at})
+    if sum(one["triangles"] for one in found) != triangles:
+        raise _odd(f"“{name}”: what it is made of doesn't add up.")
+    return found
 
 
 def _word(said: Any) -> str:
@@ -123,7 +221,7 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 
     parts, at = [], 0
     for one in about:
-        parts.append(Part(one["name"], list(triangles[at : at + one["triangles"]]), one["lies_on"], one["opens"], one["on"], one["bends"]))
+        parts.append(Part(one["name"], triangles[at : at + one["triangles"]], one["lies_on"], one["opens"], one["on"], one["bends"], tuple(one.get("real") or ()), tuple((str(colour), many) for colour, many in one.get("colours") or colours(one.get("real") or ()))))
         at += one["triangles"]
     return tuple(parts)
 
@@ -131,19 +229,49 @@ def divided(about: Iterable[dict[str, Any]], triangles: Sequence[Triangle]) -> t
 def kept(parts: Iterable[Part]) -> list[dict[str, Any]]:
     """The way ``version.json`` holds them and the page gets them. The triangles themselves are in ``part.stl``."""
 
-    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends} for part in parts]
+    return [{"name": part.name, "triangles": len(part.triangles), "size_mm": size_mm(part.triangles), "lies_on": part.lies_on, "opens": part.opens, "on": part.on, "bends": part.bends, **({"colours": [list(one) for one in part.painted]} if part.painted else {})} for part in parts]
+
+
+def colours(real: Iterable[dict[str, Any]]) -> list[list[Any]]:
+    """What came out of a STEP file has its own colours there: each with so many triangles, one after the other."""
+
+    found: list[list[Any]] = []
+    for one in real:
+        colour = one.get("colour", "")
+        if found and found[-1][0] == colour:
+            found[-1][1] += one["triangles"]
+        elif one["triangles"]:
+            found.append([colour, one["triangles"]])
+    return found
 
 
 def mesh(triangles: Sequence[Triangle], about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:
     """For the page: the whole design, and whose its triangles are. Two parts that touch have no corner in common there."""
 
     parts = of(about, triangles)
+    if isinstance(triangles, Corners) and len(triangles) > PLENTY:
+        return _in_one_go(parts, triangles, about)
     found: dict[str, list[Any]] = {"vertices": [], "indices": [], "parts": list(about) if parts else []}
     for some in [part.triangles for part in parts] or [list(triangles)]:
         one, before = viewer_mesh(some), len(found["vertices"]) // 3
         found["vertices"].extend(one["vertices"])
         found["indices"].extend(corner + before for corner in one["indices"])
     return found
+
+
+PLENTY = 100_000
+
+
+def _in_one_go(parts: Sequence[Part], triangles: Corners, about: Sequence[dict[str, Any]]) -> dict[str, list[Any]]:
+    """Of a large machine: a tenth of a micrometre is enough for a picture, and makes a third of the letters."""
+
+    each, vertices, indices, before = [part.triangles for part in parts] or [triangles], [], [], 0
+    for some in each:
+        one = viewer_mesh(Corners(np.asarray(some, dtype=np.float64).round(4)))
+        vertices.append(one["vertices"])
+        indices.append((np.asarray(one["indices"], dtype=np.int64) + before).tolist())
+        before += len(one["vertices"]) // 3
+    return {"vertices": list(itertools.chain.from_iterable(vertices)), "indices": list(itertools.chain.from_iterable(indices)), "parts": list(about) if parts else []}
 
 
 def again(about: Any) -> list[dict[str, Any]]:
@@ -154,15 +282,23 @@ def again(about: Any) -> list[dict[str, Any]]:
         sizes = [one["size_mm"] for one in about]
         if not all(len(size) == 3 and all(map(is_number, size)) for size in sizes):
             return []
-        return [{**one, "size_mm": size} for one, size in zip(read(about, sum(counts)), sizes, strict=True)] if len(about) > 1 else []
+        return [{**one, "size_mm": size, **_kept_colours(was), **({"real": was["real"]} if was.get("real") else {})} for one, size, was in zip(read(about, sum(counts)), sizes, about, strict=True)] if len(about) > 1 else []
     except (MakerError, KeyError, TypeError, ValueError):
         return []
+
+
+def _kept_colours(was: dict[str, Any]) -> dict[str, Any]:
+    some = was.get("colours")
+    good = isinstance(some, list) and all(isinstance(one, list) and len(one) == 2 and isinstance(one[0], str) and (not one[0] or ALIKE_COLOURS.match(one[0])) and type(one[1]) is int and one[1] > 0 for one in some)
+    return {"colours": some} if some and good and sum(one[1] for one in some) == was["triangles"] else {}
 
 
 def posed(about: Iterable[dict[str, Any]], bent: Mapping[str, float]) -> list[dict[str, Any]]:
     """The same parts, their joints as somebody left them. ``bent``: the names of those that stand otherwise than the program says."""
 
-    return [{**one, "bends": {**one["bends"], "at": bent[one["name"]]}} if one["bends"] and one["name"] in bent else one for one in about]
+    about = list(about)
+    stand = driven(about, bent) if bent else {}
+    return [{**one, "bends": {**one["bends"], "at": stand[one["name"]]}} if one["name"] in stand else one for one in about]
 
 
 def left_so(parts: Iterable[Part], before: Iterable[dict[str, Any]], bent: Mapping[str, float]) -> dict[str, float]:
@@ -172,7 +308,7 @@ def left_so(parts: Iterable[Part], before: Iterable[dict[str, Any]], bent: Mappi
     return {
         part.name: min(part.bends["to"], max(part.bends["from"], float(bent[part.name])))
         for part in parts
-        if part.bends and part.name in bent and part.bends["at"] == said.get(part.name) != bent[part.name]
+        if part.bends and "with" not in part.bends and part.name in bent and part.bends["at"] == said.get(part.name) != bent[part.name]
     }
 
 

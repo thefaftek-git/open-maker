@@ -85,7 +85,7 @@ class SlowBox:
     def close(self) -> None:
         self.waits = False
 
-    def rough(self, _code: str, sizes: dict[str, float], stopped) -> dict[str, bool]:  # noqa: ANN001
+    def rough(self, _code: str, sizes: dict[str, float], stopped, _files=None) -> dict[str, bool]:  # noqa: ANN001
         self.began.set()
         while not self.go.wait(0.01):
             if stopped():

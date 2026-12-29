@@ -27,6 +27,9 @@ class Measured(NamedTuple):
 
 def measure(parts: Sequence[Part]) -> Measured:
     corners = [np.asarray(part.triangles, dtype=np.float64) for part in parts]
+    if any(part.is_real for part in parts):  # a whole machine: whether its parts run into each other takes minutes, and is asked for by itself (clash.py)
+        opens = [(apart.moves_when_opened(part), None) if part.opens else None for part in parts]
+        return Measured(corners, apart.steps_outwards(parts, corners), {}, opens, [None] * len(parts), {})
     how, fits = apart.pairs(corners), {}
     for one, other in how:
         way = apart.best_way(how, corners, other, [one])[0]

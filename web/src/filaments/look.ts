@@ -5,7 +5,13 @@ import type { PartGeometry } from "../viewer/geometry";
 import { lit } from "./lit";
 
 /** What a design is shown in: a filament, or only a colour. `parts`: those that have their own, by name. */
-export type Paint = Pick<Filament, "hexes" | "finish"> & { parts?: Record<string, Paint> | undefined };
+export type Paint = Pick<Filament, "hexes" | "finish"> & {
+  parts?: Record<string, Paint> | undefined;
+  /** Somebody chose it themselves, so it goes over the colours of a STEP file. */
+  chosen?: boolean | undefined;
+  /** Each triangle in the colour that it has in its STEP file. */
+  own?: boolean | undefined;
+};
 
 /** How light falls on it. Plain is what every design had before. */
 const SURFACES: Record<Filament["finish"], { roughness: number; metalness: number; opacity?: number; glows?: number }> = {
@@ -32,8 +38,9 @@ export function useMaterial(paint: Paint, { surface, box }: PartGeometry, dimmed
   useEffect(() => () => gradient?.dispose(), [gradient]);
   const { roughness, metalness, opacity = 1, glows = 0 } = SURFACES[paint.finish] ?? SURFACES[""];
   const seen = opacity * (dimmed ? 0.5 : 1);
-  const colour = gradient ? "#ffffff" : lit(paint.hexes[0]!);
-  return { key: gradient ? colours : "plain", color: colour, map: gradient, roughness, metalness, transparent: seen < 1, opacity: seen, emissive: glows && !gradient ? colour : "#000000", emissiveIntensity: glows };
+  const own = Boolean(paint.own && surface.getAttribute("color"));
+  const colour = gradient || own ? "#ffffff" : lit(paint.hexes[0]!);
+  return { key: own ? "own" : gradient ? colours : "plain", vertexColors: own, color: colour, map: gradient, roughness, metalness, transparent: seen < 1, opacity: seen, emissive: glows && !gradient ? colour : "#000000", emissiveIntensity: glows };
 }
 
 /** Says for each corner how high it lies, from 0 at the bed to 1 at the top: there the texture has its colour. */

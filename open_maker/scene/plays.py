@@ -15,8 +15,9 @@ from typing import Any
 
 import numpy as np
 
+from ..brought import files_of
 from ..designs import Designs, Version, as_json, inside
-from ..engine import Engine
+from ..engine import Engine, Files, no_files
 from ..engine.errors import MakerError
 from ..turn import may_run
 from ..words import understood
@@ -44,6 +45,7 @@ class Play:
         self.over = False
         self.asked = time.monotonic()
         self.stopped = threading.Event()
+        self.files: Files = no_files
 
     def describe(self) -> dict[str, Any]:
         return {"size": self.size, "done": self.done, "of": self.of, "over": self.over, "trouble": self.trouble, "ways": self.ways}
@@ -83,6 +85,7 @@ class Plays:
             may_run(version)
         if self._now:
             self._now.stopped.set()
+        play.files = files_of(self._designs.open(play.key[0]))  # once: somebody may move or delete it meanwhile
         self._now = play
         if kept:
             play.ways, play.over = kept, True
@@ -131,7 +134,7 @@ class Plays:
         except _StoppedError:
             return
         except MakerError as exc:
-            play.trouble = exc.message
+            play.trouble = str(exc)
         except Exception as exc:  # noqa: BLE001
             play.trouble = f"Its parts could not be followed ({type(exc).__name__})."
 
@@ -177,7 +180,7 @@ class Plays:
             self._designs.keep_with(self._designs.open(play.key[0]), play.key[1], _file(play), as_json(play.ways))
 
     def _solids(self, play: Play, version: Version, sizes: dict[str, float]) -> list[ways.Solid]:
-        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set)
+        rough = self._engine.rough(version.code, {**version.sizes, **sizes}, play.stopped.is_set, play.files)
         if rough is None or play.stopped.is_set():
             raise _StoppedError
         return ways.solids(np.asarray(rough.triangles, dtype=np.float64), [(part["name"], part["triangles"]) for part in rough.parts])

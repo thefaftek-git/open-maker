@@ -3,6 +3,8 @@ import type { CheckRow } from "../api/types";
 import { Icon } from "./Icon";
 
 interface ChecksProps {
+  /** Out of a STEP file: then it is about whether its parts run into each other. */
+  machine?: boolean;
   /** Another number: somebody has asked for it again. */
   asked: number;
   /** Of the version that is shown, or `null` when it has not been measured yet. */
@@ -17,7 +19,7 @@ interface ChecksProps {
 }
 
 /** Whether it will print: all that was measured on this shape, with its numbers. It stays open, and measures each new version. */
-export function Checks({ asked, rows, moving, busy, onCheck, onAgain, onFix }: ChecksProps) {
+export function Checks({ machine = false, asked, rows, moving, busy, onCheck, onAgain, onFix }: ChecksProps) {
   const [last, setLast] = useState(rows);
   if (rows && rows !== last) setLast(rows);
   const missing = rows === null && !busy;
@@ -34,7 +36,7 @@ export function Checks({ asked, rows, moving, busy, onCheck, onAgain, onFix }: C
   return (
     <div ref={box} className="checks" id="will-it-print" aria-live="polite" data-old={(last !== null && rows === null) || moving || undefined}>
       {last === null ? (
-        <p className="hint">Measuring it</p>
+        <p className="hint">{machine ? "Moving each joint, and cutting its exact parts with each other. A large machine takes a few minutes" : "Measuring it"}</p>
       ) : (
         <>
           {moving ? <button type="button" className="quiet-press" disabled={busy} onClick={onAgain}>Measure it with these sizes</button> : null}
@@ -51,7 +53,7 @@ export function Checks({ asked, rows, moving, busy, onCheck, onAgain, onFix }: C
               </li>
             ))}
           </ul>
-          <p className="hint">Each number is measured on this shape. Wall thickness and strength are not measured, and nobody has printed it yet.</p>
+          <p className="hint">{machine ? "Cut from the exact shapes of the file. Each joint is moved by itself, in steps, while the others stay as they are. Strength is not measured." : "Each number is measured on this shape. Wall thickness and strength are not measured, and nobody has printed it yet."}</p>
         </>
       )}
     </div>

@@ -1,6 +1,6 @@
 """Runs one design's program inside its box, and writes the shape.
 
-It lies in a folder of its own because the program can read that folder. Put nothing beside it.
+It lies in a folder of its own because the program can read that folder. Put nothing beside it but ``real.py``, which is a part of it.
 """
 
 from __future__ import annotations
@@ -127,6 +127,52 @@ def _step(shapes: list, path: str) -> bool:
     return writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
 
 
+def _step_of_a_machine(given: dict, path: str, name: str) -> bool:
+    """An assembly for each named part, and in it what came out of the STEP file: each part once with all its copies, their names and colours."""
+
+    from OCP.IFSelect import IFSelect_ReturnStatus
+    from OCP.Interface import Interface_Static
+    from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.TCollection import TCollection_ExtendedString
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDoc import XCAFDoc_ColorSurf, XCAFDoc_DocumentTool
+
+    document = TDocStd_Document(TCollection_ExtendedString("design"))
+    XCAFApp_Application.GetApplication_s().NewDocument(TCollection_ExtendedString("MDTV-XCAF"), document)
+    shapes, colours = XCAFDoc_DocumentTool.ShapeTool_s(document.Main()), XCAFDoc_DocumentTool.ColorTool_s(document.Main())
+    known: dict = {}
+
+    def called(label, words: str):  # noqa: ANN001, ANN202
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(words, True))
+        return label
+
+    whole = called(shapes.NewShape(), name)
+    for its, one in given.items():
+        group = called(shapes.NewShape(), str(its))
+        for some in _each(one["shape"] if isinstance(one, dict) else one):
+            if not hasattr(some, "runs"):
+                shapes.AddComponent(group, called(shapes.AddShape(_solid(some).wrapped, False), str(its)), TopLoc_Location())
+                continue
+            for number, words, colour, shape, where in some.placed():
+                if number not in known:
+                    known[number] = called(shapes.AddShape(shape, False), words)
+                    if colour:
+                        red, green, blue = (int(colour[at : at + 2], 16) / 255 for at in (1, 3, 5))
+                        colours.SetColor(known[number], Quantity_Color(red, green, blue, Quantity_TOC_sRGB), XCAFDoc_ColorSurf)
+                called(shapes.AddComponent(group, known[number], where), words)
+        called(shapes.AddComponent(whole, group, TopLoc_Location()), str(its))
+    shapes.UpdateAssemblies()
+    writer = STEPCAFControl_Writer()
+    Interface_Static.SetIVal_s("write.surfacecurve.mode", 0)  # each edge once and not again on each of its surfaces: every program works that out, and the file is a third as large
+    writer.SetNameMode(True)
+    writer.SetColorMode(True)
+    return bool(writer.Transfer(document)) and writer.Write(path) == IFSelect_ReturnStatus.IFSelect_RetDone
+
+
 def _named(given, name: str) -> list:  # noqa: ANN001
     """For the STEP file, whose names are plain letters: "Lamp-v2", or "Lamp-v2 Foot" and "Lamp-v2 Lower arm"."""
 
@@ -141,6 +187,8 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
 
     from build123d import BuildPart, Compound, Part, Solid
 
+    if hasattr(shape, "runs"):
+        shape = shape.shape  # parts of a STEP file
     if isinstance(shape, BuildPart):
         shape = shape.part  # a builder context: take what it built
     if isinstance(shape, (list, tuple)) and shape:
@@ -152,8 +200,8 @@ def _solid(shape, whose: str = "build(p) must return"):  # noqa: ANN001, ANN202
     return shape
 
 
-MOST_PARTS = 12
-SAID = ("lies_on", "opens", "on", "bends")  # about a part, beside its shape
+MOST_PARTS = 200
+SAID = ("lies_on", "opens", "on", "bends", "slides")  # about a part, beside its shape
 
 
 def _export_parts(given: dict, output: str, rough: bool = False) -> list:
@@ -169,7 +217,12 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
         more = one if isinstance(one, dict) else {"shape": one}
         if "shape" not in more or set(more) - {"shape", *SAID}:
             raise ValueError(f'The part "{name}" is either a shape, or {{"shape": ...}} with any of these: {", ".join(SAID)}')
-        alone = f"{output}.{at}"
+        alone, some = f"{output}.{at}", _with_real_ones(more["shape"])
+        if some:
+            corners, runs = _real(some, alone, name, rough)
+            triangles.append(corners)
+            told.append({"name": str(name), "triangles": len(corners) // 50, "real": runs, **{one: _plain(more.get(one)) for one in SAID}})
+            continue
         if not _export(_solid(more["shape"], f'The part "{name}" must be'), alone, rough, min(PLENTY_OF_TRIANGLES, 2 * PLENTY_OF_TRIANGLES // len(given))):
             raise ValueError("build123d could not write the STL")
         corners = Path(alone).read_bytes()[84:]
@@ -180,6 +233,47 @@ def _export_parts(given: dict, output: str, rough: bool = False) -> list:
         file.write(b"\0" * 80 + sum(one["triangles"] for one in told).to_bytes(4, "little"))
         file.writelines(triangles)
     return told
+
+
+def _with_real_ones(shape) -> list | None:  # noqa: ANN001
+    """What a part is made of, if parts of a STEP file are among it."""
+
+    some = list(_each(shape))
+    return some if any(hasattr(one, "runs") for one in some) else None
+
+
+def _each(shape):  # noqa: ANN001, ANN202
+    if isinstance(shape, (list, tuple)):
+        for one in shape:
+            yield from _each(one)
+    else:
+        yield shape
+
+
+def _real(some: list, alone: str, name: str, rough: bool) -> tuple[bytes, list]:
+    """The parts of a STEP file as they are, and beside them whatever the program drew itself."""
+
+    import numpy as np
+
+    found, runs = [], []
+    for one in some:
+        if hasattr(one, "runs"):
+            if not len(one):
+                continue
+            its = one.triangles()
+            facets = np.zeros(len(its), dtype=[("normal", "<f4", 3), ("corners", "<f4", (3, 3)), ("more", "<u2")])
+            facets["corners"] = its
+            found.append(facets.tobytes())
+            runs += one.runs()
+            continue
+        if not _export(_solid(one, f'The part "{name}" must be'), alone, rough):
+            raise ValueError("build123d could not write the STL")
+        found.append(Path(alone).read_bytes()[84:])
+        os.unlink(alone)
+        runs.append({"triangles": len(found[-1]) // 50})
+    if not found:
+        raise ValueError(f'The part "{name}" is empty: nothing was chosen for it')
+    return b"".join(found), runs
 
 
 def _plain(said):  # noqa: ANN001, ANN202
@@ -272,6 +366,21 @@ class Rounding:
 
 
 ROUNDING_HERE = Rounding()
+FILES_HERE: dict = {}
+
+
+def _files(given: dict):  # noqa: ANN202
+    """What ``step`` is in the program. While somebody moves a slider the files stay open."""
+
+    if not given:
+        return None
+    if "files" not in FILES_HERE:
+        sys.path.append(str(Path(__file__).resolve().parent))
+        import real
+
+        FILES_HERE["files"] = real.Files(given)
+    FILES_HERE["files"].begin()
+    return FILES_HERE["files"]
 
 
 def main(argv: list[str], sizes: dict | None = None) -> int:
@@ -285,16 +394,20 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         output = request["stl"]
         ROUNDING_HERE.begin()
         ROUNDING_HERE.apply()
-        namespace = {"__builtins__": SAFE_BUILTINS, "__name__": "custom_cad"}
+        files = _files(request.get("files") or {})
+        namespace = {"__builtins__": {**SAFE_BUILTINS, **({"step": files} if files else {})}, "__name__": "custom_cad"}
         exec(compile(source, "<custom CAD>", "exec"), namespace, namespace)  # noqa: S102 - source passed the parent AST policy
         given, parts = namespace["build"](params), None
+        if _with_real_ones(given):
+            given = {"Whole": given}
         if isinstance(given, dict):
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):
             raise ValueError("build123d could not write the STL")
-        if sizes is None and request.get("step") and not _step(_named(given, request["name"]), request["step"]):
+        real = isinstance(given, dict) and any(_with_real_ones(one["shape"] if isinstance(one, dict) else one) for one in given.values())
+        if sizes is None and request.get("step") and not (_step_of_a_machine(given, request["step"], request["name"]) if real else _step(_named(given, request["name"]), request["step"])):
             raise ValueError("build123d could not write the STEP file")
-        result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts}
+        result = {"ok": True, "left_sharp": ROUNDING_HERE.left_sharp, "parts": parts, "notes": files.notes() if files else []}
     except Exception as exc:  # Child sends a structured, parent-sanitised failure only.  # noqa: BLE001
         result = {"ok": False, "exception": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
     beside = result_path.with_suffix(".new")

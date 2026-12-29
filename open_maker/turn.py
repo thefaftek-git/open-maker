@@ -38,7 +38,7 @@ from .words import without_halves
 MAX_FAILURES = 3
 MAX_QUESTIONS = 5
 MAX_SLOW, HURRIES = 2, 180.0  # drawings that take too long, and seconds after which none begins any more once one of them has
-MAX_DRAWINGS = 6  # for one message. The person waits, and gets the last one
+MAX_DRAWINGS = 20  # for one message. The person waits, and gets the last one
 BY_HAND = "Program changed by hand"
 # It stands where an AI reads last before it answers. In the instructions alone it was forgotten.
 ONE_SENTENCE = "One sentence of at most 25 words: what is different now, with the numbers. A second one only if they have to measure or do something before they print."
@@ -76,7 +76,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "draw",
-        "description": "Draw the design from a whole program with PARAMS and build(p). Gives a new version with its size, or what went wrong and in which line.",
+        "description": "Draw the design from a whole program with PARAMS and build(p). With step(\"Robot.step\") it takes the real parts of a STEP file that the person added. Gives a new version with its size, or what went wrong and in which line.",
         "input_schema": {
             "type": "object",
             "additionalProperties": False,
@@ -104,7 +104,7 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "look", "description": "See the shown version from several sides, as a picture. One with several parts is shown put together and pulled apart.", "input_schema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {
         "name": "check",
-        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together.",
+        "description": "A first look at whether the shown version will print: how many pieces it is and how much air is between them, the size of the bed, flat foot, supports. With several named parts it looks at each, and whether they go together. With real parts of a STEP file it cuts their exact shapes with each other instead, as they stand and along the way of each joint. That may take some minutes.",
         "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
     },
     {
@@ -385,7 +385,7 @@ class Turn:
             return Answer(self.over, failed=True)
         self.line("Drawing", "now")
         start = time.monotonic()
-        drawn = self.engine.draw(code, sizes, lambda: self.stopped)
+        drawn = self.engine.draw(code, sizes, lambda: self.stopped, brought.files_of(self.design))
         before = self._shown() if self.design.shown else None
         version = self.designs.add(self.design, drawn, " ".join(change.split())[:80] or "Drawn", named.left_so(drawn.parts, before.parts, before.bent) if before else None)
         if title.strip():

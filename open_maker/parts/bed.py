@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ..engine.stl import Triangle
+from ..engine.stl import Corners, Triangle
 from .named import Part
 
 APART_MM = 5.0  # between two parts on the bed: a brim fits in, and one can take them off one by one
@@ -22,12 +22,12 @@ TURNED: dict[str, tuple[tuple[int, int, int], ...]] = {
 }
 
 
-def lying(part: Part) -> list[Triangle]:
+def lying(part: Part) -> Sequence[Triangle]:
     """The part on its side, its foot at z = 0. One that is not turned stays where it was drawn, only that it comes down."""
 
     turned = np.asarray(part.triangles, dtype=np.float64) @ np.array(TURNED[part.lies_on], dtype=np.float64).T
     turned[:, :, 2] -= turned[:, :, 2].min()
-    return [tuple(map(tuple, face)) for face in (np.round(turned, 5) + 0.0).tolist()]
+    return Corners(np.round(turned, 5) + 0.0)
 
 
 class Place(NamedTuple):
@@ -102,7 +102,7 @@ def _deep(rows: list[list[int]], sizes: Sequence[Sequence[float]]) -> float:
 
 
 class Laid(NamedTuple):
-    parts: list[tuple[str, list[Triangle], Place]]  # each around x = 0 and y = 0, its foot at z = 0
+    parts: list[tuple[str, Sequence[Triangle], Place]]  # each around x = 0 and y = 0, its foot at z = 0
     beds: int
     too_large: list[str]  # these don't fit on any bed, not even alone
 
@@ -120,7 +120,7 @@ def laid(parts: Sequence[Part], bed: tuple[float, float, float]) -> Laid:
         each = each - np.array([middle[0], middle[1], 0.0])
         if place.quarter:
             each = np.stack([-each[..., 1], each[..., 0], each[..., 2]], axis=-1)
-        ready.append((part.name, [tuple(map(tuple, face)) for face in (np.round(each, 5) + 0.0).tolist()], place))
+        ready.append((part.name, Corners(np.round(each, 5) + 0.0), place))
     too_large = [part.name for part, size in zip(parts, sizes, strict=True) if size[2] > bed[2] or not (_goes(size[:2], bed[:2]) or _goes(size[1::-1], bed[:2]))]
     return Laid(ready, _beds(places), too_large)
 

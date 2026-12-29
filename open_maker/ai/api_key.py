@@ -24,9 +24,9 @@ from .models import How, from_anthropic
 MODEL = "claude-opus-5-6"  # when nobody chose
 THINKING = "medium"  # when nobody chose
 MAX_TOKENS = 64_000  # of one answer, thinking and a whole program included
-MAX_STEPS = 24
+MAX_STEPS = 200
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when Anthropic was busy
-MAX_MESSAGES = 80  # then the conversation begins anew with a summary of where the design stands
+MAX_MESSAGES = 400  # then the conversation begins anew with a summary of where the design stands
 
 
 class ApiKey:

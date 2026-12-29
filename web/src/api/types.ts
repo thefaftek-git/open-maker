@@ -43,6 +43,8 @@ export interface Design {
   versions: { number: number; why: string; made_at: string }[];
   /** What it is shown in, once somebody chose it. It changes nothing in the shape. */
   filament?: Filament | undefined;
+  /** Somebody chose that themselves. */
+  painted?: boolean | undefined;
   /** The parts that have one of their own, by name. */
   dressed?: Record<string, Filament> | undefined;
   /** What was changed by hand and not saved, by the number of the version that it was changed on. */

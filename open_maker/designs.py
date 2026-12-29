@@ -52,7 +52,7 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -132,6 +132,9 @@ def _read(folder: Path, *way: str) -> dict[str, Any]:
     return value
 
 
+REAL = "real.json"  # beside a version: where each part of a STEP file is in it
+
+
 @dataclass(frozen=True)
 class Version:
     number: int
@@ -152,6 +155,16 @@ class Version:
         """Its parts as they stand."""
 
         return named.posed(self.parts, self.bent)
+
+    @property
+    def with_real(self) -> list[dict[str, Any]]:
+        """Its parts as the program says them, and of what came out of a STEP file each single one."""
+
+        with contextlib.suppress(OSError, ValueError, Leads):
+            said = understood(inside(self.folder, REAL).read_text(encoding="utf-8"))
+            if isinstance(said, dict):
+                return [{**part, "real": said[part["name"]]} if said.get(part["name"]) else part for part in self.parts]
+        return self.parts
 
     @property
     def stl(self) -> bytes:
@@ -190,7 +203,7 @@ class Design:
         return all(getattr(self, what) == getattr(other, what) for what in ("made_at", "versions", "title", "named", "archived", "filament", "dressed"))
 
     def describe(self) -> dict[str, Any]:
-        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
+        return {"id": self.id, "title": self.title, "made_at": self.made_at, "shown": self.shown, "versions": self.versions, "archived": self.archived, **({"filament": self.filament} if self.filament else {}), **({"painted": True} if self.painted else {}), **({"dressed": self.dressed} if self.dressed else {}), **({"unsaved": self.unsaved} if self.unsaved else {})}
 
 
 def writes(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -238,7 +251,7 @@ class Designs:
         self._gate = threading.RLock()  # held for each change, and for the whole of a move
         self.one_at_a_time: Path | None = None  # a file that whoever changes a design holds: an app and the Terminal may both have an Open Maker running
         self._holds = 0  # how often this one holds it, under the gate
-        self._meshes: OrderedDict[tuple[str, int], list[Triangle]] = OrderedDict()
+        self._meshes: OrderedDict[tuple[str, int], Sequence[Triangle]] = OrderedDict()
         self._sizes: dict[tuple[str, int, str], list[float] | None] = {}  # how large each one is in all, for the list
 
     # The folders
@@ -589,6 +602,8 @@ class Designs:
                 beside.mkdir()
                 for one in twin.versions:
                     shutil.copytree(inside(design.folder, str(one["number"])), beside / str(one["number"]), ignore=_links)
+                if any(part.get("colours") for one in twin.versions for part in self.version(design, one["number"]).parts) and (design.folder / "files").is_dir():
+                    shutil.copytree(inside(design.folder, "files"), beside / "files", ignore=_links)  # its program takes parts from them
                 twin.folder = beside
                 self._save(twin)
                 if twin.dressed:
@@ -895,12 +910,14 @@ class Designs:
             about = {"format": FORMAT, "units": "mm", "up": "z", "parts": parts, **({"bent": bent} if bent else {}), "number": number, "made_at": made_at, "why": why, "sizes": drawn.sizes, "size_mm": size, "notes": list(drawn.notes), "schema": drawn.schema, "mark": self._mark(drawn.program)}
             write(folder / "part.py", drawn.program)
             write(folder / "part.stl", drawn.stl)
+            if any(part.real for part in drawn.parts):
+                write(folder / REAL, json.dumps({part.name: list(part.real) for part in drawn.parts}, ensure_ascii=False))
             write(folder / "version.json", as_json(about))
             design.versions.append({"number": number, "why": why, "made_at": made_at})
             design.shown = number
             design.unsaved.pop(str(saves), None)
             self._save(design)
-            self._keep(design.id, number, list(drawn.triangles))
+            self._keep(design.id, number, drawn.triangles)
             return Version(number, drawn.program, drawn.schema, drawn.sizes, size, list(drawn.notes), made_at, why, True, folder, parts, bent or {})
 
     @writes
@@ -958,7 +975,7 @@ class Designs:
             design.shown = number
             self._save(design)
 
-    def triangles(self, design: Design, version: Version) -> list[Triangle]:
+    def triangles(self, design: Design, version: Version) -> Sequence[Triangle]:
         slot = (design.id, version.number)
         with self._lock:
             if slot in self._meshes:
@@ -970,7 +987,7 @@ class Designs:
             raise MakerError(404, "unknown_version", "This version's mesh is damaged.") from exc
         return self._keep(*slot, triangles)
 
-    def _keep(self, design_id: str, number: int, triangles: list[Triangle]) -> list[Triangle]:
+    def _keep(self, design_id: str, number: int, triangles: Sequence[Triangle]) -> Sequence[Triangle]:
         with self._lock:
             self._meshes[design_id, number] = triangles
             while len(self._meshes) > MESHES_IN_MEMORY:

@@ -76,7 +76,7 @@ export function cornersOf(file: ArrayBuffer): Float32Array | null {
   return corners;
 }
 
-/** The design on nothing, in the middle of a square, with the beginning of its shadow. `parts`: their names, and how many triangles each has. */
+/** The design on nothing, in the middle of a square, with the beginning of its shadow. `parts`: their names, and how many triangles each has. Out of a STEP file they come with a colour in place of a name. */
 function draw(corners: Float32Array, colour: string, parts: [string, number][] = [["", corners.length / 9]]): string {
   if (!renderer) {
     renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -95,7 +95,7 @@ function draw(corners: Float32Array, colour: string, parts: [string, number][] =
 
   const scene = new Scene();
   const own = partsOf(colour);
-  const materials = parts.map(([name]) => new MeshStandardMaterial({ color: lit(own.get(name) ?? mainOf(colour)), roughness: 0.7, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  const materials = parts.map(([name]) => new MeshStandardMaterial({ color: lit(own.get(name) ?? (/^#[0-9a-f]{6}$/.test(name) ? name : mainOf(colour))), roughness: 0.7, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   parts.reduce((from, [, triangles], at) => (surface.addGroup(from, triangles * 3, at), from + triangles * 3), 0);
   const shape = new Mesh(surface, materials);
   shape.castShadow = true;

@@ -10,9 +10,11 @@ draws nothing.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
+from .errors import MakerError
 from .stl import Triangle
 
 if TYPE_CHECKING:
@@ -23,7 +25,7 @@ class Drawing(NamedTuple):
     program: str
     schema: dict[str, dict[str, float | str]]  # the sizes that a person may change: value, min, max, step, label
     sizes: dict[str, float]  # the values it was drawn with
-    triangles: list[Triangle]  # one closed solid, or several parts one after the other, in millimetres, Z up
+    triangles: Sequence[Triangle]  # one closed solid, or several parts one after the other, in millimetres, Z up
     stl: bytes
     notes: tuple[str, ...]  # what the engine did differently from what was asked
     parts: tuple[Part, ...] = ()  # only when the program names several. Each is a closed solid of its own
@@ -32,12 +34,19 @@ class Drawing(NamedTuple):
 class Rough(NamedTuple):
     """What is on the screen while somebody moves a slider."""
 
-    triangles: list[Triangle]
+    triangles: Sequence[Triangle]
     parts: list[dict[str, Any]] = []  # noqa: RUF012 - nobody changes it. What the program says of its parts, as ``parts/named.py`` reads it
 
 
 def never() -> bool:
     return False
+
+
+Files = Callable[[str], Path]  # for the name of a STEP file that a design has: where its parts lie
+
+
+def no_files(name: str) -> Path:
+    raise MakerError(422, "no_file", f"This design has no file “{name}”, so there are no parts to take from it.")
 
 
 class Engine(Protocol):
@@ -49,13 +58,13 @@ class Engine(Protocol):
     def why_not(self) -> str | None:
         """Why it can't draw on this computer, or ``None`` when it can."""
 
-    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never) -> Drawing:
-        """``sizes``: only those that differ from the program's own. ``stopped`` is asked again and again while it draws."""
+    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never, files: Files = no_files) -> Drawing:
+        """``sizes``: only those that differ from the program's own. ``stopped`` is asked again and again while it draws. ``files``: where the parts of a STEP file are that the program takes."""
 
-    def step(self, program: Any, sizes: Any, name: str) -> bytes:
+    def step(self, program: Any, sizes: Any, name: str, files: Files = no_files) -> bytes:
         """The same shape once more, as a STEP file. ``name`` stands in it, in plain letters."""
 
-    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never) -> Rough | None:
+    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, files: Files = no_files) -> Rough | None:
         """The same shape sooner and less finely, while somebody moves a slider. It is looked at and never kept.
 
         ``newer``: whether other sizes are wanted by now. Then it may give up, and says so with ``None``.

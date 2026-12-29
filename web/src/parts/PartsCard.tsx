@@ -5,6 +5,7 @@ import { sample, type Paint } from "../filaments/look";
 import { onRelease } from "../lib/release";
 import { measures } from "../lib/words";
 import { letGo } from "../live/live";
+import { ownPaint } from "./own";
 import type { Parts } from "./useParts";
 import "./parts.css";
 
@@ -49,7 +50,7 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
           <li key={part.name} ref={painting === part.name ? seen : undefined} data-hidden={hidden.has(at) || undefined}>
             {colouring ? (
               <button type="button" className="icon-button" aria-label={`Colour of ${part.name}`} data-hint={painting === part.name ? undefined : "Its colour"} data-more="Choose the filament for this part alone" aria-expanded={painting === part.name} onClick={() => setPainting(painting === part.name ? null : part.name)}>
-                <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? colour) }} />
+                <i className="sample" style={{ background: sample(colour.parts?.[part.name] ?? ownPaint(part, colour) ?? colour) }} />
               </button>
             ) : null}
             <button type="button" className="its-name" aria-pressed={lit === at} data-hint={`${measures(part.size_mm)}. ${lit === at ? "Show all of them alike again" : "Light it up"}`} onClick={() => parts.light(at)}>
@@ -76,14 +77,14 @@ export function PartsCard({ parts, left, below, unsaved, rests, colour, colourin
       ) : null}
       {joints.length ? (
         <div role="group" aria-label="Bend it" className="bend">
-          <p><b>Bend it</b></p>
+          <p><b>{joints.some(({ bends }) => bends.slides || bends.to - bends.from > 360) ? "Move it" : "Bend it"}</b></p>
           {joints.map(({ at, bends }) => (
             <label key={at} className="joint">
               <span>{bends.label}</span>
-              <b>{Math.round(bent[at]!)}°</b>
+              <b>{bends.slides ? `${Number(bent[at]!.toFixed(1))} mm` : `${Math.round(bent[at]!)}°`}</b>
               <span className="slide" style={{ "--at": (bent[at]! - bends.from) / (bends.to - bends.from) } as CSSProperties}>
                 <i />
-                <input type="range" min={bends.from} max={bends.to} step={1} value={bent[at]} aria-label={bends.label} aria-valuetext={`${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />
+                <input type="range" min={bends.from} max={bends.to} step={bends.slides && bends.to - bends.from < 200 ? 0.5 : 1} value={bent[at]} aria-label={bends.label} aria-valuetext={bends.slides ? `${Number(bent[at]!.toFixed(1))} millimetres` : `${Math.round(bent[at]!)} degrees`} disabled={rests} onChange={(event) => parts.bend(at, Number(event.target.value))} onPointerDown={() => onRelease(letGo)} onKeyUp={letGo} onBlur={letGo} />
               </span>
             </label>
           ))}

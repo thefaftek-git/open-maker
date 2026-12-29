@@ -30,6 +30,7 @@ PAPER = np.array([0.955, 0.945, 0.925])
 CLAY = np.array([0.80, 0.47, 0.33])
 CREASE_COS = np.cos(np.radians(32))
 SAMPLES = 2  # supersampling per axis
+PLENTY = 250_000  # triangles
 
 
 def sheet_png(triangles: Sequence[Triangle], *, tile: int = 520, views: Sequence[View] = SHEET, columns: int = 2) -> bytes:
@@ -43,10 +44,21 @@ def sheet_png(triangles: Sequence[Triangle], *, tile: int = 520, views: Sequence
     return _png(np.concatenate(rows, axis=0))
 
 
-def stacked_png(rows: Sequence[tuple[Sequence[Triangle], Sequence[View]]], *, tile: int = 520) -> bytes:
+def stacked_png(rows: Sequence[tuple[Sequence[Triangle], Sequence[View]]], *, tile: int = 520, colours: np.ndarray | None = None) -> bytes:
     """Several meshes under each other, each in a row of its own and as large as it fits. All rows have as many views."""
 
-    return _png(np.concatenate([np.concatenate([_draw(_Mesh(triangles), view, tile) for view in views], axis=1) for triangles, views in rows], axis=0))
+    found = []
+    for triangles, views in rows:
+        mesh = _Mesh(triangles, colours)
+        found.append(np.concatenate([_draw(mesh, view, tile) for view in views], axis=1))
+    return _png(np.concatenate(found, axis=0))
+
+
+def colours_of(runs: Sequence[tuple[str, int]]) -> np.ndarray:
+    """For each triangle its colour, from ``("#dae1e4", 120)`` one after the other."""
+
+    shades = [np.array([int(name[at : at + 2], 16) for at in (1, 3, 5)]) / 255 if name else CLAY for name, _ in runs]
+    return np.repeat(np.array(shades, dtype=np.float32).reshape(-1, 3), [many for _, many in runs], axis=0)
 
 
 FRAME = np.array([0.12, 0.36, 0.92])  # blue, which nothing else in a picture is
@@ -84,7 +96,7 @@ def marked_png(triangles: Sequence[Triangle], low: Sequence[float], high: Sequen
 
 
 class _Mesh:
-    def __init__(self, triangles: Sequence[Triangle]) -> None:
+    def __init__(self, triangles: Sequence[Triangle], colours: np.ndarray | None = None) -> None:
         points = np.asarray(triangles, dtype=np.float64)
         if points.ndim != 3 or not len(points):
             raise ValueError("A part needs triangles to draw.")
@@ -93,7 +105,12 @@ class _Mesh:
         self.points = points - self.middle
         self.radius = float(np.linalg.norm(high - low)) / 2 or 1.0
         faces = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
-        self.normals = _smooth(points, faces)
+        self.colours = colours if colours is not None and len(colours) == len(points) else None
+        if len(points) > PLENTY:  # then most of them are smaller than a pixel, and to smooth them takes a minute
+            unit = faces / np.maximum(np.linalg.norm(faces, axis=1, keepdims=True), 1e-12)
+            self.normals = np.repeat(unit[:, None, :], 3, axis=1)
+        else:
+            self.normals = _smooth(points, faces)
 
 
 AT_ONCE = 2_000_000  # pixels, or pairs of corners, that are worked on together
@@ -165,9 +182,10 @@ def _draw(mesh: _Mesh, view: View, tile: int) -> np.ndarray:
     normals = mesh.normals @ frame.T
 
     depth, seen = np.full(size * size, -np.inf), np.zeros((size * size, 3))
+    paint = np.tile(CLAY, (size * size, 1)) if mesh.colours is not None else None
     area = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
-    left, right = np.maximum(x.min(axis=1).astype(int), 0), np.minimum(x.max(axis=1).astype(int) + 2, size)
-    top, bottom = np.maximum(y.min(axis=1).astype(int), 0), np.minimum(y.max(axis=1).astype(int) + 2, size)
+    # Only pixels whose middle can lie in the face. Of a large machine most faces have none.
+    left, right, top, bottom = (np.clip(edge, 0, size).astype(int) for some in (x, y) for edge in (np.ceil(some.min(axis=1) - 0.501), np.floor(some.max(axis=1) - 0.499) + 1))
     toward_us = np.flatnonzero((area < -1e-9) & (left < right) & (top < bottom))
     wide = (right - left)[toward_us]
     pixels = wide * (bottom - top)[toward_us]  # of the box around each face
@@ -188,11 +206,13 @@ def _draw(mesh: _Mesh, view: View, tile: int) -> np.ndarray:
         # Of two at the same height the first one stays, so it is written last.
         won = np.flatnonzero(height == depth[at])[::-1]
         corner = normals[face[won]]
+        if paint is not None:
+            paint[at[won]] = mesh.colours[face[won]]
         seen[at[won]] = a[won, None] * corner[:, 0] + b[won, None] * corner[:, 1] + c[won, None] * corner[:, 2]
-    return _shade(depth.reshape(size, size), seen.reshape(size, size, 3), size).reshape(tile, SAMPLES, tile, SAMPLES, 3).mean(axis=(1, 3))
+    return _shade(depth.reshape(size, size), seen.reshape(size, size, 3), size, CLAY if paint is None else paint.reshape(size, size, 3)).reshape(tile, SAMPLES, tile, SAMPLES, 3).mean(axis=(1, 3))
 
 
-def _shade(depth: np.ndarray, normals: np.ndarray, size: int) -> np.ndarray:
+def _shade(depth: np.ndarray, normals: np.ndarray, size: int, clay: np.ndarray = CLAY) -> np.ndarray:
     part = np.isfinite(depth)
     unit = normals / np.maximum(np.linalg.norm(normals, axis=2, keepdims=True), 1e-9)
     key = np.clip(unit @ _unit(-0.45, 0.65, 0.62), 0, 1)
@@ -204,7 +224,7 @@ def _shade(depth: np.ndarray, normals: np.ndarray, size: int) -> np.ndarray:
     for reach, strength in ((size // 90, 0.9), (size // 28, 0.5)):
         light *= 1 - np.clip((_blur(solid, reach) - solid) / (reach * 6.0), 0, 0.5) * strength
     picture = np.broadcast_to(PAPER, (size, size, 3)).copy()
-    picture[part] = np.clip(CLAY * light[..., None], 0, 1)[part] ** 0.92
+    picture[part] = np.clip(clay * light[..., None], 0, 1)[part] ** 0.92
     return picture
 
 

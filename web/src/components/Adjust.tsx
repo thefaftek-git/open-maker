@@ -32,6 +32,7 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
   const changed = useChanged(version);
   const sizes = Object.entries(version.schema);
   const busy = rests !== null;
+  const machine = version.mesh.parts?.some((part) => part.colours?.length) ?? false; // out of a STEP file: it is there already, and nobody prints it
   const moving = held.sizes !== version.sizes;
   return (
     <section className="card adjust" aria-label="Adjust" data-rests={busy || undefined}>
@@ -54,10 +55,10 @@ export function Adjust({ version, rests, saving, unsaved, colour, checks, checki
         {colour}
         <p className="whole blue">{measures(held.size_mm)}</p>
         <div className="at-foot">
-          <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>Will it print?</button>
+          <button type="button" className="quiet-press" disabled={busy} aria-expanded={checking > 0} aria-controls="will-it-print" onClick={() => onChecking(!checking)}>{machine ? "Does it collide?" : "Will it print?"}</button>
           <button type="button" className="quiet-press" onClick={onProgram}><Icon name="code" /> View code</button>
         </div>
-        {checking ? <Checks asked={checking} rows={checks} moving={moving} busy={busy || saving} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
+        {checking ? <Checks machine={machine} asked={checking} rows={checks} moving={moving} busy={busy || saving} onCheck={onCheck} onAgain={() => onChecking(true)} onFix={onFix} /> : null}
       </div>
     </section>
   );

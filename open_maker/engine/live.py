@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ from . import Rough
 from .box import Box, Boxes, left
 from .errors import MakerError
 from .program import safe_traceback
-from .stl import Triangle, read_stl_bytes
+from .stl import Corners, Triangle, read_stl_bytes
 
 QUIET_SECONDS = 60.0
 
@@ -38,7 +38,7 @@ class Live:
         self._timer: threading.Timer | None = None
         self._closed = False
 
-    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool]) -> Rough | None:
+    def draw(self, code: str, sizes: dict[str, float], newer: Callable[[], bool], files: dict[str, Path] | None = None) -> Rough | None:
         """``newer``: other sizes are wanted by now. What has waited for its turn is not drawn then, and gives ``None``."""
 
         with self._drawing:
@@ -57,7 +57,7 @@ class Live:
                     return gave_up
 
                 try:
-                    said = box.rough(code, sizes, stopped)
+                    said = box.rough(code, sizes, stopped, files)
                 except MakerError:
                     tired = tired and not box.waits  # it had drawn much already, and used up its share: once more in a new one
                     self._close_box()  # whatever it was doing goes on in there
@@ -126,11 +126,11 @@ def better_anew(ran: float, usually: float | None) -> bool:
     return ran > 3 if usually is None else usually - ran > 2 or ran - usually > 3
 
 
-def _corners(stl: Path) -> list[Triangle]:
+def _corners(stl: Path) -> Sequence[Triangle]:
     """What the program left, as numbers and nothing else. Corners that belong together get the same ones."""
 
     try:
         corners = np.asarray(read_stl_bytes(left(stl))[1], dtype=np.float64)
     except (OSError, ValueError) as exc:
         raise MakerError(422, "not_drawn", "The program ended without a shape.") from exc
-    return [tuple(map(tuple, face)) for face in (corners.round(4) + 0.0).tolist()]
+    return Corners(corners.round(4) + 0.0)

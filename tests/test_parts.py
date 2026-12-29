@@ -214,7 +214,7 @@ def test_the_runner_takes_a_dict_of_parts_and_says_what_is_wrong_with_one(runner
     assert [one["triangles"] for one in told] == [12, 12] and len(read_stl_bytes(out.read_bytes())[1]) == 24
     assert told[1]["opens"] == {"turn": 90, "round": [[0, 5, 5], [1, 5, 5]]} and [file.name for file in tmp_path.glob("part*")] == ["part.stl"]
     assert together(out, json.loads(json.dumps(told)))[1][1].opens == {"turn": 90.0, "round": [[0, 5, 5], [1, 5, 5]]}
-    for wrong, says in (({}, "1 to 12 parts"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
+    for wrong, says in (({}, "1 to 200 parts"), ({"Lid": 7}, 'The part "Lid" must be a solid'), ({"Lid": {"part": b.Box(1, 1, 1)}}, '"shape"'), ({"Lid": {"shape": b.Box(1, 1, 1), "opens": b.Box(1, 1, 1).wrapped}}, "words and numbers")):
         with pytest.raises(ValueError, match=says):
             runner._export_parts(wrong, str(out))
 

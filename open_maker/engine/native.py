@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from ..parts.proven import together
-from . import Drawing, Rough, never
+from . import Drawing, Files, Rough, never, no_files
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
-from .program import params_for, safe_traceback, source, validate_source
+from .program import files_in, params_for, safe_traceback, source, validate_source
 from .solid import proven
 
 
@@ -35,28 +35,31 @@ class Native:
     def why_not() -> str | None:
         return why_not()
 
-    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never) -> Drawing:
+    def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never, files: Files = no_files) -> Drawing:
         code, schema, values = _asked(program, sizes)
+        its = {name: files(name) for name in files_in(code)}  # the first time a large one is read here, which takes minutes. Nobody else has to wait for that
         with self._boxes.one() as box:
-            said = _drawn(box, code, values, stopped)
+            said = _drawn(box, code, values, stopped, files=its)
             built, parts = together(box.stl, said["parts"]) if said.get("parts") else (proven(box.stl), ())
         sharp, notes = said.get("left_sharp"), built.notes
         if type(sharp) is int and sharp > 0:
             notes = (*notes, f"Not all roundings fit: {min(sharp, 999)} of the edges are still sharp.")
+        notes = (*notes, *(str(one)[:900] for one in (said.get("notes") or [])[:8])) if isinstance(said.get("notes"), list) else notes
         return Drawing(code, schema, values, built.triangles, built.stl, notes, parts)
 
-    def step(self, program: Any, sizes: Any, name: str) -> bytes:
+    def step(self, program: Any, sizes: Any, name: str, files: Files = no_files) -> bytes:
         code, _schema, values = _asked(program, sizes)
+        its = {name: files(name) for name in files_in(code)}
         with self._boxes.one() as box:
-            _drawn(box, code, values, never, name)
+            _drawn(box, code, values, never, name, its)
             step = left_in_the_box(box.step, b"ISO-10303-21;")
         if step is None:
             raise MakerError(422, "no_step", "This shape could not be saved as a STEP file. The STL and the 3MF are there.")
         return step
 
-    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never) -> Rough | None:
+    def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, files: Files = no_files) -> Rough | None:
         code, _schema, values = _asked(program, sizes)
-        return self._live.draw(code, values, newer)
+        return self._live.draw(code, values, newer, {name: files(name) for name in files_in(code)})
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:
@@ -76,8 +79,8 @@ def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, flo
     return code, schema, params_for(schema, {**usual, **sizes}) if isinstance(sizes, dict) else usual
 
 
-def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "") -> dict[str, Any]:
-    said = box.draw(code, values, stopped, step_name)
+def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "", files: dict[str, Path] | None = None) -> dict[str, Any]:
+    said = box.draw(code, values, stopped, step_name, files)
     if not said.get("ok"):
         what = said.get("exception") if isinstance(said.get("exception"), str) else "Error"
         where = said.get("traceback") if isinstance(said.get("traceback"), str) else ""

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { BuiltRevision } from "../api/types";
 import { useBent } from "../live/live";
 import { aboutParts, type About } from "./about";
-import type { Bends, PartOfDesign } from "./pose";
+import { driven, type Bends, type PartOfDesign } from "./pose";
 import type { Walk } from "../steps/walk";
 
 /** What one sees of the parts, and what one can do with them. */
@@ -69,9 +69,9 @@ export function useParts(built: BuiltRevision | null, narrow: boolean): Parts | 
 
   if (!list || state.same !== same) return null;
   const { hidden, lit, apart, open, straight } = state;
-  const joints = list.flatMap(({ bends }, at) => (bends ? [{ at, bends }] : []));
+  const joints = list.flatMap(({ bends }, at) => (bends && bends.with === undefined ? [{ at, bends }] : []));
   // Another version may let it bend less far.
-  const bent = list.map(({ name, bends }) => (bends && !straight ? within(bends, left[name] ?? bends.at) : 0));
+  const bent = driven(list, list.map(({ name, bends }) => (bends && !straight ? within(bends, left[name] ?? bends.at) : 0)));
   const change = (more: Partial<typeof AS_IT_IS>) => setState((now) => ({ ...now, ...more }));
   return {
     list, hidden, lit, apart, open, bent, joints,

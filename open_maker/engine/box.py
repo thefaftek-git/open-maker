@@ -7,7 +7,7 @@ seccomp (:mod:`box_linux`). Everything that is not allowed is refused:
 * it reads the drawing library, Python, the system's own libraries and fonts, and the folder of its one job
 * it writes only into the folder of its one job
 * it has no network, starts no other program, and sees no name in your home folder
-* it is stopped after 30 seconds (60 on a server, which may have fewer cores), or when it takes more than 2 GB of memory
+* it is stopped after 2 minutes, or when it takes more than 4 GB of memory. With parts of a STEP file it gets an hour and 16 GB
 
 What this does not promise is in SECURITY.md. Where there is no such box, nothing is drawn at all, rather than drawn without one.
 """
@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -24,7 +25,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -40,13 +41,15 @@ if WINDOWS:
 if sys.platform != "win32":  # written out, so that the check of the kinds of values understands it
     import resource
 
-WALL_SECONDS = 60.0 if hosted.on() else 30.0  # how long a person waits before a drawing is stopped. A server may have fewer cores
+WALL_SECONDS = 60.0 if hosted.on() else 120.0  # how long a person waits before a drawing is stopped
 # Loading the drawing library does not count as drawing. The first time after an install macOS looks through each of its
 # files, which can take a minute.
 LOADING_SECONDS = 240.0
-CPU_SECONDS = 120  # added up over every core, and the drawing library uses them all
-MEMORY_BYTES = 2 * 1024**3
-MAX_STL_BYTES = 25 * 1024**2  # about 500,000 triangles, more than any print shows
+MEMORY_BYTES = 4 * 1024**3
+MAX_STL_BYTES = 1024**3
+# With parts of a STEP file: a large machine takes what it takes. These only end what would never end by itself.
+REAL_SECONDS, REAL_MEMORY_BYTES = 60 * 60.0, 16 * 1024**3
+CPU_SECONDS = int(REAL_SECONDS) * (os.cpu_count() or 1)  # added up over every core. The box is opened before anybody knows what it will draw
 SANDBOX = Path("/usr/bin/sandbox-exec")
 # A folder of its own, because a design's program can read the folder of the file that runs it.
 RUNNER = Path(__file__).resolve().parents[1] / "box" / "run_design.py"
@@ -182,7 +185,7 @@ def _python() -> list[str]:
 def _environment(root: Path) -> dict[str, str]:
     """Nothing of yours is passed on: no key, no name, no path."""
 
-    return {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8"}
+    return {"PATH": "/usr/bin:/bin", "HOME": str(root), "XDG_CACHE_HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8", "NUMPY_MADVISE_HUGEPAGE": "0"}  # the last one: where memory is in many pieces, Linux tidies it up for each large array, which takes ten times as long as the sum itself
 
 
 def _quoted(path: str) -> str:
@@ -303,6 +306,7 @@ class Box:
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
         self._draws = ""  # the program that it draws again and again
+        self._real = False  # it draws with parts of a STEP file
         try:
             self._process = self._start()
         except BaseException:
@@ -331,21 +335,21 @@ class Box:
     def waits(self) -> bool:
         return self._process.poll() is None
 
-    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "") -> dict[str, Any]:
+    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "", files: Mapping[str, Path] | None = None) -> dict[str, Any]:
         """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``."""
 
         self._loaded(stopped)
-        self._hand_over(code, params, **({"step": str(self.step), "name": step_name} if step_name else {}))
+        self._hand_over(code, params, files, **({"step": str(self.step), "name": step_name} if step_name else {}))
         with contextlib.suppress(BrokenPipeError):
             self._process.stdin.close()  # type: ignore[union-attr]  # the end of its input is what the runner waits for
-        until = time.monotonic() + WALL_SECONDS
+        until = time.monotonic() + self._seconds
         while self._process.poll() is None:
             if stopped():
                 raise MakerError(409, "stopped", "You stopped this before it was drawn.")
             if time.monotonic() > until:
                 raise OutOfTime
-            if self._memory() > MEMORY_BYTES:
-                raise TooMuch("needed more than 2 GB of memory")
+            if self._memory() > (REAL_MEMORY_BYTES if self._real else MEMORY_BYTES):
+                raise TooMuch("needed more memory than it may have")
             with contextlib.suppress(subprocess.TimeoutExpired):
                 self._process.wait(0.1)
         return self._said()
@@ -357,7 +361,7 @@ class Box:
     def load(self) -> None:
         self._loaded(lambda: False)
 
-    def rough(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False) -> dict[str, Any]:
+    def rough(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, files: Mapping[str, Path] | None = None) -> dict[str, Any]:
         """Less finely, and the box goes on waiting for the same program with other sizes.
 
         From the second time on a program has been at work in its folder. So nothing is written there from outside any more:
@@ -366,7 +370,7 @@ class Box:
 
         self._loaded(stopped)
         if not self._draws:
-            self._hand_over(code, params)
+            self._hand_over(code, params, files)
             self._draws = code
         if self._draws != code:
             raise ValueError("A box draws one program only.")
@@ -382,23 +386,35 @@ class Box:
             now = time.monotonic()
             if stopped():
                 raise MakerError(409, "stopped", "You stopped this before it was drawn.")
-            if now - begun > WALL_SECONDS:
+            if now - begun > self._seconds:
                 raise OutOfTime
             if now - looked > 0.25:
                 looked = now
-                if self._memory() > MEMORY_BYTES:
-                    raise TooMuch("needed more than 2 GB of memory")
+                if self._memory() > (REAL_MEMORY_BYTES if self._real else MEMORY_BYTES):
+                    raise TooMuch("needed more memory than it may have")
             time.sleep(0.004)
         return self._said()
 
-    def _hand_over(self, code: str, params: dict[str, float], **more: str) -> None:
+    @property
+    def _seconds(self) -> float:
+        return REAL_SECONDS if self._real else WALL_SECONDS
+
+    def _hand_over(self, code: str, params: dict[str, float], files: Mapping[str, Path] | None = None, **more: Any) -> None:
+        """``files``: the parts of STEP files that the program takes. It gets copies, so it can't change what they came from."""
+
+        if files:
+            self._real = True
+            more["files"] = {}
+            for at, (name, file) in enumerate(files.items()):
+                (self.root / f"real{at}").mkdir()
+                more["files"][name] = shutil.copyfile(file, self.root / f"real{at}" / "parts").__str__()
         self._request.write_text(json.dumps({"code": code, "params": params, "stl": str(self.stl), **more}), encoding="utf-8")
 
     def _said(self) -> dict[str, Any]:
         ended = self._process.returncode
         over = self._process.too_much() if WINDOWS else {-signal.SIGXCPU: "computing", -signal.SIGXFSZ: "disk"}.get(ended, "")
         if over == "memory":
-            raise TooMuch("needed more than 2 GB of memory")
+            raise TooMuch("needed more memory than it may have")
         if over == "computing":
             raise TooMuch("needed too much computing")
         if over == "disk" or (self.stl.is_file() and self.stl.stat().st_size >= MAX_STL_BYTES):

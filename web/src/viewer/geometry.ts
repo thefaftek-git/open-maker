@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Sphere, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Sphere, Vector3 } from "three";
 import type { BuiltRevision, Mesh } from "../api/types";
+import { lit } from "../filaments/lit";
 import { partsBetween, type PartOfDesign } from "../parts/pose";
 import { ends, fill, sharpSides, solidOf, type Solid } from "./solid";
 
@@ -35,9 +36,32 @@ export function partGeometry(mesh: Mesh): PartGeometry {
   const sides = sharpSides(solid, normals);
   const edges = new BufferGeometry();
   edges.setAttribute("position", new BufferAttribute(ends(sides, mesh.indices, mesh.vertices), 3));
+  paintOwn(surface, mesh.parts ?? []);
   const part = placed({ mesh, solid, surface, edges, sides, parts: mesh.parts ?? [] }, boxOf(mesh.vertices));
   made.set(mesh, part);
   return part;
+}
+
+/** Parts out of a STEP file bring their colours along. In 16 bits, because in a line of light 8 are too few for the dark ones. */
+function paintOwn(surface: BufferGeometry, parts: PartOfDesign[]) {
+  if (!parts.some((part) => part.colours?.length)) return;
+  const tones = new Uint16Array(surface.getAttribute("position").count * 3).fill(0xc000);
+  const [colour, known] = [new Color(), new Map<string, number[]>()];
+  let at = 0;
+  for (const part of parts) {
+    const end = at + part.triangles * 9;
+    for (const [hex, many] of part.colours ?? []) {
+      if (!hex) {
+        at += many * 9;
+        continue;
+      }
+      let tone = known.get(hex);
+      if (!tone) known.set(hex, (tone = colour.set(lit(hex)).toArray().map((one) => Math.round(one * 0xffff))));
+      for (const until = at + many * 9; at < until; at += 3) [tones[at], tones[at + 1], tones[at + 2]] = [tone[0]!, tone[1]!, tone[2]!];
+    }
+    at = end;
+  }
+  surface.setAttribute("color", new BufferAttribute(tones, 3, true));
 }
 
 function surfaceFor(corners: number) {
@@ -84,6 +108,8 @@ export function blender() {
         const edges = new BufferGeometry();
         edges.setAttribute("position", new BufferAttribute(new Float32Array(sides.length * 6), 3));
         for (const one of [drawn.surface, edges]) for (const what of Object.values(one.attributes)) (what as BufferAttribute).setUsage(DynamicDrawUsage);
+        const tones = first.surface.getAttribute("color");
+        if (tones) drawn.surface.setAttribute("color", tones);
         of = { from, to, vertices: new Float32Array(from.vertices.length), sides, edges, ...drawn };
       }
       const { vertices, positions, normals, surface, edges, sides } = of;

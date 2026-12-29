@@ -13,7 +13,7 @@ from typing import Any
 from .errors import MakerError
 from .geometry import is_number
 
-MAX_SOURCE_CHARS = 60_000
+MAX_SOURCE_CHARS = 400_000
 _SAFE_IMPORTS = {"build123d", "math"}
 _DANGEROUS_NAMES = {"open", "exec", "eval", "__import__", "os", "sys", "subprocess", "socket", "sockets"}
 _PARAM_KEYS = {"value", "min", "max", "step", "label"}
@@ -152,7 +152,7 @@ def validate_source(code: str) -> dict[str, dict[str, float | str]]:
         raw_params = ast.literal_eval(params_node)
     except (ValueError, TypeError) as exc:
         raise MakerError(422, "custom_cad_refused", "PARAMS must be a literal parameter map.") from exc
-    schema = _param_schema(raw_params)
+    schema = _param_schema(raw_params, bool(files_in(code)))  # with real parts there may be nothing to change but the joints
 
     build_functions = [statement for statement in tree.body if isinstance(statement, ast.FunctionDef) and statement.name == "build"]
     if len(build_functions) != 1:
@@ -169,6 +169,13 @@ def validate_source(code: str) -> dict[str, dict[str, float | str]]:
     ):
         _refuse("build must take exactly one parameter map, p.")
     return schema
+
+
+def files_in(code: str) -> list[str]:
+    """The STEP files that a program takes parts from: every ``step("...")`` in it."""
+
+    calls = (node for node in ast.walk(ast.parse(code)) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "step" and node.args)
+    return list(dict.fromkeys(call.args[0].value for call in calls if isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)))
 
 
 def params_for(schema: dict[str, dict[str, float | str]], raw: Any) -> dict[str, float]:
@@ -215,8 +222,8 @@ def _assignment_targets(node: ast.Assign | ast.AnnAssign) -> list[ast.expr]:
     return node.targets if isinstance(node, ast.Assign) else [node.target]
 
 
-def _param_schema(raw: Any) -> dict[str, dict[str, float | str]]:
-    if not isinstance(raw, dict) or not raw:
+def _param_schema(raw: Any, may_be_empty: bool = False) -> dict[str, dict[str, float | str]]:
+    if not isinstance(raw, dict) or not raw and not may_be_empty:
         _refuse("PARAMS must contain at least one slider definition.")
     schema: dict[str, dict[str, float | str]] = {}
     for name, item in raw.items():

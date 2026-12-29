@@ -13,7 +13,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from . import rays
-from .named import WAYS, Part
+from .named import WAYS, Part, driven
 
 TOUCH_MM = 0.05  # two surfaces this close to each other touch, and do not stand in each other's way
 A_LITTLE = 0.01  # of what two parts have in common along a direction. Less than this ahead is a snap or a seam
@@ -127,6 +127,34 @@ def steps(parts: Sequence[Part], corners: Sequence[np.ndarray], how: Pairs, near
     return [Step(tuple(float(side) for side in moves[one]), stage.get(one, 0) / count, (stage.get(one, 0) + 1) / count) for one in range(len(parts))]
 
 
+def steps_outwards(parts: Sequence[Part], corners: Sequence[np.ndarray]) -> list[Step]:
+    """Of a whole machine: each part goes away from the one that carries it, along the axis on which it is farthest from its middle."""
+
+    boxes, names = [rays.box_of(one) for one in corners], {part.name: at for at, part in enumerate(parts)}
+    low, high = np.min([low for low, _ in boxes], axis=0), np.max([high for _, high in boxes], axis=0)
+    size = np.maximum(high - low, 1e-6)
+    stays = max(range(len(parts)), key=lambda at: (parts[at].on is None, float(np.prod(boxes[at][1] - boxes[at][0]))))
+    found = []
+    for at, part in enumerate(parts):
+        its = boxes[names[part.on]] if part.on else (low, high)
+        away = (np.sum(boxes[at], axis=0) - np.sum(its, axis=0)) / 2
+        axis = int(np.argmax(np.abs(away) / size)) if np.abs(away / size).max() > 0.02 else 2
+        move = np.zeros(3)
+        if at != stays:
+            move[axis] = round(float(np.copysign(0.45 * size.max(), away[axis] or 1.0)) * (0.5 if part.on else 1.0), 1)
+        found.append(Step(tuple(float(one) for one in move), 0.0, 1.0))
+    return found
+
+
+def moves_when_opened(part: Part) -> dict[str, Any]:
+    """How the page opens it, as its program says."""
+
+    if "turn" not in part.opens:  # type: ignore[operator]
+        return {"move": (np.array(WAYS[part.opens["to"]], dtype=np.float64) * part.opens["by"]).tolist()}  # type: ignore[index]
+    edge = np.array(part.opens["round"], dtype=np.float64)  # type: ignore[index]
+    return {"turn": part.opens["turn"], "point": edge[0].tolist(), "along": ((edge[1] - edge[0]) / np.linalg.norm(edge[1] - edge[0])).tolist()}  # type: ignore[index]
+
+
 def _wanted(part: Part) -> str | None:
     return part.opens.get("to") if part.opens else None
 
@@ -161,6 +189,15 @@ def turned(corners: np.ndarray, edge: Sequence[Sequence[float]], degrees: float)
     along = along / np.linalg.norm(along)
     angle, out = np.radians(degrees), corners - point
     return point + out * np.cos(angle) + np.cross(along, out) * np.sin(angle) + along * (out @ along)[..., None] * (1 - np.cos(angle))
+
+
+def jointed(corners: np.ndarray, bends: Mapping[str, Any], far: float) -> np.ndarray:
+    """Turned round the axis of its joint by so many degrees, or slid along its line by so many millimetres."""
+
+    if not bends.get("slides"):
+        return turned(corners, bends["round"], far)
+    along = np.array(bends["round"][1], dtype=np.float64) - np.array(bends["round"][0], dtype=np.float64)
+    return corners + along / np.linalg.norm(along) * far
 
 
 def opened(part: Part, corners: np.ndarray, how_far: float, sense: int = 1) -> np.ndarray:
@@ -231,10 +268,18 @@ def posed(parts: Sequence[Part], corners: Sequence[np.ndarray], angles: Mapping[
         while joint is not None:
             part = parts[joint]
             if part.bends and angles.get(joint):
-                mine = turned(mine, part.bends["round"], angles[joint])
+                mine = jointed(mine, part.bends, angles[joint])
             joint = names[part.on] if part.on else None
         there.append(mine)
     return there
+
+
+def together_with(parts: Sequence[Part], angles: Mapping[int, float]) -> dict[int, float]:
+    """The joints that these ones drive stand where they are taken."""
+
+    names = {part.name: at for at, part in enumerate(parts)}
+    said = [{"name": part.name, "bends": part.bends} for part in parts]
+    return {**angles, **{names[name]: far for name, far in driven(said, {parts[at].name: far for at, far in angles.items()}).items()}}
 
 
 def at_first(parts: Sequence[Part]) -> dict[int, float]:
@@ -247,7 +292,7 @@ def bending(parts: Sequence[Part], corners: Sequence[np.ndarray], at: int) -> tu
     bends, along = parts[at].bends, carried(parts, at)
     others = [other for other in range(len(parts)) if other not in along]
     for angle in (bends["from"] / 2, bends["from"], bends["to"] / 2, bends["to"]):  # type: ignore[index]
-        there = posed(parts, corners, {**at_first(parts), at: angle})
+        there = posed(parts, corners, together_with(parts, {**at_first(parts), at: angle}))
         for one in sorted(along):
             for other in others:
                 if in_the_same_place(there, corners, one, other):

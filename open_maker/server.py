@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -61,6 +61,7 @@ REST_SECONDS = 2.0  # so long the rest of something that was refused may still c
 _MAY_OPEN = re.compile(r"/(open/[a-z0-9-]+)?\Z")  # where one may arrive with a word
 PAGE = Path(__file__).with_name("page")
 PATIENCE = 45.0  # seconds without a word to a browser that waits for a large file
+SLOW = ("/api/check", "/api/program", "/api/resize", "/api/settle", "/api/moving")
 # Said here, and not asked of the system: on Windows another program may have changed what it says of .js, and the page stayed empty.
 KINDS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 MAX_BODY, MAX_MESSAGE = 7_500_000, 4_000
@@ -143,7 +144,7 @@ class Maker:
         if file.is_file() and not is_link(file):
             return file.read_bytes()
         name = files.file_name(design.title, version.number, "step").removesuffix(".step")
-        step = self.engine.step(may_run(version).code, version.sizes, name)
+        step = self.engine.step(may_run(version).code, version.sizes, name, brought.files_of(design))
         with contextlib.suppress(MakerError):  # the designs are being moved: then it is made anew the next time
             self.designs.keep_with(design, version.number, "part.step", step)
         return step
@@ -347,7 +348,7 @@ class Maker:
             design = self.designs.open(given.get("design"))
             code = given.get("code")
             before = self.designs.version(design, design.shown) if design.shown else None
-            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None)
+            drawn = self.engine.draw(code, set_by_hand(before, code) if before else None, files=brought.files_of(design))
             return self._added(design, self.designs.add(design, drawn, BY_HAND, named.left_so(drawn.parts, before.parts, before.bent) if before else None))
         if path == "/api/show":
             design = self.designs.open(given.get("design"))
@@ -461,10 +462,10 @@ class Maker:
         """One version with everything that somebody changed by hand. Bending alone changes no shape, so nothing is drawn for it."""
 
         if sizes:
-            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes})
+            drawn = self.moving.drawn(before.code, {**before.sizes, **sizes}, files=brought.files_of(design))
         else:
             triangles = self.designs.triangles(design, before)
-            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.parts, triangles))
+            drawn = Drawing(before.code, before.schema, before.sizes, triangles, before.stl, tuple(before.notes), named.of(before.with_real, triangles))
         left = named.left_so(drawn.parts, before.parts, {**before.bent, **bent})
         stand = {part.name: left.get(part.name, part.bends["at"]) for part in drawn.parts if part.bends and part.name in bent}  # with other sizes a joint may go less far
         return self.designs.add(design, drawn, changed(before, sizes, stand), left, saves=before.number)
@@ -623,16 +624,17 @@ class Handler(BaseHTTPRequestHandler):
         elif found := _SHAPE_FILE.match(path):
             design = maker.designs.open(found[1])
             version = maker.designs.version(design, int(found[2]))
+            small, whose = parts.in_small(maker.designs, design, version) if found[3] == "stands" else (b"", [])
             kind, content = {
                 "stl": lambda: ("model/stl", version.stl),
-                "stands": lambda: ("model/stl", parts.stands(maker.designs, design, version)),
+                "stands": lambda: ("model/stl", small),
                 "3mf": lambda: ("model/3mf", parts.three_mf(maker.designs, design, version)),
                 "step": lambda: ("model/step", maker.step(design, version)),
                 "py": lambda: ("text/x-python; charset=utf-8", version.code.encode("utf-8")),
             }[found[3]]()
             name = files.file_name(design.title, version.number, found[3])
-            whose = {"Open_Maker_Parts": quote(json.dumps([[part["name"], part["triangles"]] for part in version.parts]))} if found[3] == "stands" and version.parts else {}  # so that the small picture knows which colour goes where
-            self._send(200, kind, content, **whose, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
+            colours = {"Open_Maker_Parts": quote(json.dumps(whose))} if whose else {}  # so that the small picture knows which colour goes where
+            self._send(200, kind, content, **colours, Content_Disposition=f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}")
         elif found := several.answer(maker.designs, path) or steps.answer(maker.designs, path):
             self._send(200, found[0], found[1], **found[2])
         elif path.startswith("/api/") or path == "/tools":
@@ -686,12 +688,29 @@ class Handler(BaseHTTPRequestHandler):
                 done.put(exc)
 
         threading.Thread(target=takes, name="maker-file", daemon=True).start()
+        self._when_done(done, lambda: coming.left <= 0)  # before that the browser is still sending, and doesn't listen
+
+    def _in_its_time(self, path: str, given: dict[str, Any]) -> None:
+        """What may take minutes with a large machine: to draw it the first time, and to look whether its parts run into each other."""
+
+        done: queue.SimpleQueue[dict[str, Any] | BaseException] = queue.SimpleQueue()
+
+        def does() -> None:
+            try:
+                done.put(self.server.maker.post(path, given))
+            except BaseException as exc:  # noqa: BLE001 - it is raised again where somebody waits for it
+                done.put(exc)
+
+        threading.Thread(target=does, name="maker-slow", daemon=True).start()
+        self._when_done(done, lambda: True)
+
+    def _when_done(self, done: queue.SimpleQueue[dict[str, Any] | BaseException], listens: Callable[[], bool]) -> None:
         while True:
             try:
                 came = done.get(timeout=PATIENCE)
                 break
             except queue.Empty:
-                if coming.left <= 0:  # before that the browser is still sending, and doesn't listen
+                if listens():
                     return self._slowly(done)
         if isinstance(came, BaseException):
             raise came
@@ -717,7 +736,7 @@ class Handler(BaseHTTPRequestHandler):
             said = error_payload(came)
             said["error"]["message"] = hosted.says(came)
         elif isinstance(came, BaseException):
-            print(f"[open-maker] /api/files: {type(came).__name__}: {came}", file=sys.stderr, flush=True)
+            print(f"[open-maker] {self.path}: {type(came).__name__}: {came}", file=sys.stderr, flush=True)
             said = error_payload(MakerError(500, "went_wrong", "Something went wrong in Open Maker. The Terminal shows what."))
         else:
             said = envelope(data=came)
@@ -745,6 +764,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, envelope(data=maker.updates.describe()))
             elif path == "/api/say":
                 self._stream(maker.say(given))
+            elif path in SLOW:
+                self._in_its_time(path, given)
             else:
                 self._json(200, envelope(data=maker.post(path, given)))
         except MakerError as exc:

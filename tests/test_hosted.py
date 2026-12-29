@@ -130,7 +130,7 @@ def test_a_drawing_may_take_longer_on_a_server_and_only_there():
         asked = [sys.executable, "-c", "from open_maker.engine import box; print(box.WALL_SECONDS)"]
         return subprocess.run(asked, env={**os.environ, "OPEN_MAKER_HOSTED": word}, capture_output=True, text=True, check=True).stdout.strip()
 
-    assert [says(word) for word in ("1", "", "yes")] == ["60.0", "30.0", "30.0"]
+    assert [says(word) for word in ("1", "", "yes")] == ["60.0", "120.0", "120.0"]
 
 
 def test_the_ai_is_there_from_the_start_and_nobody_sees_its_key(front: Front, maker: Maker, ask: Ask) -> None:

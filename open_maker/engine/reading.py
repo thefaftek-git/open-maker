@@ -16,18 +16,21 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -35,6 +38,7 @@ from .. import hosted
 from ..words import seen, understood
 from . import box
 from .errors import MakerError
+from .geometry import is_number
 from .photo import NotAPhoto, only_the_picture
 
 if not box.WINDOWS:
@@ -46,6 +50,7 @@ BY_PYTHON = box.WINDOWS or box.LINUX
 PICTURE_SIDE = 2048  # an AI sees no more of a picture than that
 PICTURE_BYTES = 2_000_000  # as it goes to the AI, so that ten of them fit into one message
 PAGE_SECONDS, PICTURE_SECONDS = 20, 30
+CPU_SECONDS = 120  # for a photo or a page, added up over every core
 # A large assembly takes minutes, and that is all right. It only ends at some time, so that a broken file can't hold up the others for ever.
 MODEL_SECONDS = 2 * 60 * 60
 MODEL_MEMORY = 16 * 1024**3
@@ -70,6 +75,7 @@ class Shape(NamedTuple):
     triangles: np.ndarray | None  # none when it has too many for a picture
     says: str  # about its unit, when there is something to say
     report: str = ""  # of a STEP file: its parts, where they are, and their exact sizes
+    real: Path | None = None  # and the parts themselves, for designs (box/real.py)
 
     @property
     def size_mm(self) -> list[float]:
@@ -88,12 +94,14 @@ def can_read() -> bool:
     return box.why_not() is None
 
 
-def model(file: Path, kind: str) -> Shape:
+def model(file: Path, kind: str, real: Path | None = None) -> Shape:
     """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles. An AI turns the pages of a STEP file in a folder one by one,
-    and reading it can take minutes, so the last few are remembered by what is in them."""
+    and reading it can take minutes, so the last few are remembered by what is in them. ``real``: where the parts of a STEP file shall lie afterwards."""
 
     if kind != "step":
         return _model(file, kind)
+    if real:  # they are large, so they aren't remembered
+        return _model(file, kind, real)
     with file.open("rb") as opened:
         what = hashlib.file_digest(opened, "sha256").hexdigest()
     known = _LAST.get(what)
@@ -104,7 +112,7 @@ def model(file: Path, kind: str) -> Shape:
     return known
 
 
-def _model(file: Path, kind: str) -> Shape:
+def _model(file: Path, kind: str, real: Path | None = None) -> Shape:
     with _job(file, kind, box.why_not() is None, _ONE_MODEL) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
         if kind == "step":
@@ -117,10 +125,76 @@ def _model(file: Path, kind: str) -> Shape:
             corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
             if len(low) != 3 or len(high) != 3 or (corners is not None and not np.isfinite(corners).all()):
                 raise ValueError
+            if real and kind == "step":
+                _hand_on(root / "real", real)
             report = seen(_left(root / "report").decode("utf-8", "replace"))[:REPORT_LETTERS] if kind == "step" else ""
-            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200], report)
+            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200], report, real if real and real.is_file() else None)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise Unreadable("No shape could be read from it. It may be damaged, or not what its name says.") from exc
+
+
+PAIR_SECONDS = 40.0  # so long the kernel may think about one pair of parts. Most take a hundredth of a second
+AT_THE_SAME_TIME = max(1, min(10, (os.cpu_count() or 2) // 2))
+
+
+def common_volumes(files: Mapping[str, Path], pairs: Sequence[Any]) -> list[tuple[float, ...] | None]:
+    """For each pair of parts out of STEP files the cubic millimetres that they share, and the middle of that as the first of them sees it.
+    ``None`` where the kernel doesn't know."""
+
+    found: list[tuple[float, ...] | None] = [None] * len(pairs)
+    if box.why_not() is not None:
+        return found
+    many = min(AT_THE_SAME_TIME, 1 + len(pairs) // 40)
+
+    def some(left: list[int]) -> None:
+        while left:
+            done, stuck = _common(files, [(at, pairs[at]) for at in left])
+            for at, common in done.items():
+                found[at] = common
+            if not done and stuck is None:
+                return
+            left = [at for at in left if at not in done and at != stuck]
+
+    with ThreadPoolExecutor(many) as each:
+        list(each.map(some, [list(range(start, len(pairs), many)) for start in range(many)]))
+    return found
+
+
+def _common(files: Mapping[str, Path], pairs: list[tuple[int, Any]]) -> tuple[dict[int, tuple[float, ...] | None], int | None]:
+    """What one box finds out, until it is through or gets stuck: and on which one."""
+
+    with tempfile.TemporaryDirectory(prefix="open-maker-", ignore_cleanup_errors=box.WINDOWS) as folder:
+        root = Path(folder).resolve()
+        script, lines = shutil.copy(SCRIPTS / "clash.py", root / "clash.py"), root / "lines"
+        shutil.copy(SCRIPTS.parent / "parts" / "rays.py", root / "rays.py")
+        there = {name: str(shutil.copyfile(file, root / f"file{at}")) for at, (name, file) in enumerate(files.items())}
+        (root / "job").write_text(json.dumps({"files": there, "pairs": pairs}), encoding="utf-8")
+        with contextlib.suppress(Unreadable):
+            _run_in_python([str(script), str(root / "job")], root, box.REAL_SECONDS, MODEL_MEMORY // 4, lines)
+        done: dict[int, tuple[float, ...] | None] = {}
+        begun, asked = None, {at for at, _ in pairs}
+        for line in _left(lines).decode("utf-8", "replace").splitlines():
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                one = understood(line)
+                if "begins" in one:
+                    begun = one["begins"] if one["begins"] in asked else None
+                elif one["number"] in asked:
+                    some = one["common"]
+                    done[one["number"]] = tuple(map(float, some)) if isinstance(some, list) and len(some) == 4 and all(map(is_number, some)) else None
+        return done, begun if begun not in done else None
+
+
+def _hand_on(made: Path, to: Path) -> None:
+    """The parts of a STEP file. Nothing here ever looks into them: only the box of a design does."""
+
+    handle = os.open(made, os.O_RDONLY | (0 if box.WINDOWS else os.O_NOFOLLOW | os.O_NONBLOCK))
+    with os.fdopen(handle, "rb") as some:
+        if not stat.S_ISREG(os.fstat(some.fileno()).st_mode):
+            raise ValueError
+        beside = to.with_name(to.name + ".new")
+        with beside.open("wb") as new:
+            shutil.copyfileobj(some, new, 1 << 22)
+        os.replace(beside, to)
 
 
 def page(file: Path, number: int) -> Page:
@@ -257,21 +331,25 @@ def _apples(program: str, root: Path, more: str = "") -> list[str]:
     return [str(box.SANDBOX), "-p", rules, program]
 
 
-def _limits(cpu_seconds: int = box.CPU_SECONDS) -> None:
+def _limits(cpu_seconds: int = CPU_SECONDS) -> None:
     box._limits(cpu_seconds)
     if not box.LINUX:  # there each thread counts, and numpy needs some. The filter of its box refuses to start anything
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))  # it starts nothing, and can't change that
 
 
-def _run(command: list[str], root: Path, seconds: float, memory: int = 0) -> str:
-    """What the program printed. How it ended doesn't matter: whoever asked looks at what it left."""
+def _run(command: list[str], root: Path, seconds: float, memory: int = 0, lines: Path | None = None) -> str:
+    """What the program printed. ``lines``: a file that it goes on writing, and if it stops doing that it is stuck. How it ended doesn't matter: whoever asked looks at what it left."""
 
-    cpu_seconds = int(seconds) * (os.cpu_count() or 1) if memory else box.CPU_SECONDS  # only a 3D file may take long, and that is added up over every core
+    cpu_seconds = int(seconds) * (os.cpu_count() or 1) if memory else CPU_SECONDS  # only a 3D file may take long, and that is added up over every core
     with (root / "said").open("w+b") as said:
         process = subprocess.Popen(command, cwd=root, env=box._environment(root), stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.DEVNULL, preexec_fn=partial(_limits, cpu_seconds), start_new_session=True)
-        until = time.monotonic() + seconds
+        until, long, since = time.monotonic() + seconds, -1, time.monotonic()
         try:
             while process.poll() is None:
+                if lines and (now := lines.lstat().st_size if os.path.lexists(lines) else -1) != long:
+                    long, since = now, time.monotonic()
+                if lines and time.monotonic() - since > PAIR_SECONDS:
+                    raise Unreadable("It got stuck.")
                 if time.monotonic() > until:
                     raise Unreadable("Reading it took too long.")
                 if box.memory_of(process.pid) > (memory or box.MEMORY_BYTES):
@@ -286,11 +364,11 @@ def _run(command: list[str], root: Path, seconds: float, memory: int = 0) -> str
         return said.read(100_000).decode("utf-8", "replace")
 
 
-def _run_in_python(job: list[str], root: Path, seconds: float, memory: int = 0) -> None:
+def _run_in_python(job: list[str], root: Path, seconds: float, memory: int = 0, lines: Path | None = None) -> None:
     if box.WINDOWS:
         _run_on_windows(job, root, seconds, memory)
     else:
-        _run(box.locked(root, job), root, seconds, memory)
+        _run(box.locked(root, job), root, seconds, memory, lines)
 
 
 def _run_on_windows(job: list[str], root: Path, seconds: float, memory: int = 0) -> None:

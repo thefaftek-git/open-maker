@@ -35,7 +35,7 @@ from urllib.parse import unquote
 from . import folder_for_ai as folder
 from . import hosted
 from .designs import Design, Designs, as_json, is_link, write
-from .engine import picture, reading
+from .engine import Files, picture, reading
 from .engine.errors import MakerError
 from .engine.photo import NotAPhoto, only_the_picture, sides
 from .spot import Picture
@@ -47,7 +47,7 @@ MAX_FILES = 10  # with one message
 MAX_NAME_BYTES = 200  # a disk takes 255, and what stands before or behind the name needs some
 KEPT_NAME_BYTES = 400  # until 0.1.5 only letters were counted, 100 of them. What was kept with such a name stays in its design
 MOST_BYTES = {"picture": 40_000_000, "text": 2_000_000, "pdf": 30_000_000, "model": 1_000_000_000, "other": 60_000_000}
-MAX_READS = 40  # for one message
+MAX_READS = 400  # for one message
 PIECE = 30_000  # letters of a text that the AI gets at once
 MAX_WAITING = 60
 
@@ -89,6 +89,31 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
 ]
+
+
+def files_of(design: Design) -> Files:
+    """Where ``step("Robot.step")`` in a program of this design finds the parts. One that was added before they were kept is read now, once."""
+
+    def find(name: str) -> Path:
+        have = [item for place in sorted((design.folder / "files").glob("*")) if place.is_dir() and (item := Item.kept(place)) and _is_step(item)]
+        wanted = " ".join(name.split()).casefold()
+        item = next((one for one in have if one.name == name), None) or next((one for one in have if wanted in (one.name.casefold(), PurePosixPath(one.name).stem.casefold())), None)
+        if item is None:
+            there = ", ".join(quoted(one.name) for one in have)
+            raise MakerError(422, "no_file", f"This design has no STEP file {quoted(name)}. {f'It has {there}.' if there else 'The person has to add the file itself with the plus, not a folder with it.'}")
+        real = item.place / ".real"
+        if is_link(real):
+            raise MakerError(409, "a_link", f"The parts of {quoted(item.name)} are a link that leads somewhere else.")
+        if not real.is_file():
+            with _READING:
+                if not real.is_file():
+                    _model(item, item.place / item.file).keep()
+        return real
+
+    return find
+
+
+_READING = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -468,7 +493,7 @@ def _pdf(item: Item, file: Path) -> Item:
 
 def _model(item: Item, file: Path) -> Item:
     kind = {"stp": "step"}.get(_ending(file.name), _ending(file.name))
-    shape = reading.model(file, kind)
+    shape = reading.model(file, kind, item.place / ".real" if item.id and kind == "step" else None)
     if shape.triangles is not None:
         write(item.place / ".picture", picture.sheet_png(shape.triangles, tile=360))  # type: ignore[arg-type]
     if shape.report:
@@ -512,7 +537,7 @@ def _introduced(item: Item) -> str:
         return f"- {quoted(item.name)}, a folder. `list_files` says what is in it, and `read_file` reads one of its files."
     if item.trouble:
         return f"- {quoted(item.name)}, which you can’t read. The person was told: {_theirs(item.trouble)}"
-    how = " Read it with `read_file`." if item.kind in ("text", "pdf") else " `read_file` gives you its named parts, their places and their exact sizes." if _is_step(item) else ""
+    how = " Read it with `read_file`." if item.kind in ("text", "pdf") else f" `read_file` gives you its named parts, their places and their exact sizes. In a program, `step({quoted(item.name)})` is the parts themselves." if _is_step(item) else ""
     return f"- {quoted(item.name)}, {WORDS[item.kind]}{f': {_theirs(item.more)}' if item.more else ''}.{how}"
 
 

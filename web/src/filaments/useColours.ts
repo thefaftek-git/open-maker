@@ -22,5 +22,5 @@ export function useColours(design: Design | null, designs: Pick<DesignInList, "i
       if ((colour || dressed) && id !== open && colourOf(id) !== all) paint(id, all);
     }
   }, [designs, open]);
-  return { ...(design?.filament ?? { hexes: [main], finish: "" }), parts: parts.some(({ name }) => design?.dressed?.[name]) ? design!.dressed : undefined };
+  return { ...(design?.filament ?? { hexes: [main], finish: "" }), chosen: design?.painted, parts: parts.some(({ name }) => design?.dressed?.[name]) ? design!.dressed : undefined };
 }
