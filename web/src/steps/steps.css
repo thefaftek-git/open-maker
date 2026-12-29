@@ -7,7 +7,7 @@
 .steps > .choice > button { height: var(--press-small); padding: 0 var(--x8); }
 .steps > .whose { display: grid; flex: none; gap: var(--x8); justify-items: start; padding: 0 calc(var(--column) - var(--gap)) var(--x12); color: var(--body); font-size: var(--text-small); line-height: 1.45; }
 .steps .quiet-press { height: var(--press-small); font-size: var(--text-small); }
-.steps > .rows { min-height: 0; padding: 0 var(--x8) var(--x8); overflow-y: auto; scrollbar-width: thin; }
+.steps > .rows { display: block; min-height: 0; padding: 0 var(--x8) var(--x8); overflow-y: auto; scrollbar-width: thin; } /* the steps and the wiring one after the other, each as long as it is */
 .steps > .rows :is(ol, ul) { display: grid; gap: var(--x2); list-style: none; }
 .steps > .rows li > button { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr); gap: var(--x8); width: 100%; padding: var(--x8); border-radius: var(--r-tile); line-height: 1.4; text-align: left; }
 .steps > .rows li > button:hover { background: var(--over); }
