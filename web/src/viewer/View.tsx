@@ -301,8 +301,8 @@ const under = (grid: Mesh | null) => {
 };
 
 /** Its shadow, made from the whole design, and again for each shape that a slider gives it. Not with each word of the chat: a new design may be rising just then. */
-const Shade = memo(function Shade({ dark, faint, colour, reach, ground, moves }: { of: PartGeometry; dark: boolean; faint: boolean; colour: string; reach: number; ground: number; moves: boolean }) {
-  return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, -0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
+const Shade = memo(function Shade({ dark, faint, colour, reach, ground, floor, moves }: { of: PartGeometry; dark: boolean; faint: boolean; colour: string; reach: number; ground: number; floor: number; moves: boolean }) {
+  return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, floor - 0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
 });
 
 export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null }: ViewProps) {
@@ -317,6 +317,8 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
   const wide = reach * sees;
   const cell = trial && reach > 250 ? 50 : 10; // from so far away finer lines are none, and one would not see a machine drive
   const ground = Math.max(reach * 5, trial ? 2.2 * (wide + trial.sight.shift.length()) : 0); // its shadow has to stay around the middle: ContactShadows blurs it only there
+  // A trial says how high its ground lies. It isn't always the lowest point of the design as it is drawn.
+  const floor = geometry && trial?.trial?.ground != null ? trial.trial.ground + geometry.offset.z : 0;
   const spread = useRef(together());
   const spot = area && !area.feature ? <AreaBox area={area} color={scene.measure} /> : null;
   return (
@@ -345,8 +347,8 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         ) : null}
         {dark ? <Pool key={scene.pool} colour={scene.pool} reach={wide} /> : null}
         {/* Beside a tested piece its lines would only be in the way. It grows by its fading distance, so 2.2 is all that can be seen. Much more, and the graphics card draws its lines through the foot of a piece */}
-        <Grid ref={under} visible={stress === null} args={[2.2, 2.2]} position={[0, -0.2, 0]} cellSize={cell} cellThickness={0.8} cellColor={scene.cell} sectionSize={cell * 5} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, trial ? wide * 16 : reach * 9)} fadeStrength={1.5} infiniteGrid />
-        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} faint={stress !== null} reach={reach} ground={ground} moves={parts !== null || moved !== null} /> : null}
+        <Grid ref={under} visible={stress === null} args={[2.2, 2.2]} position={[0, floor - 0.2, 0]} cellSize={cell} cellThickness={0.8} cellColor={scene.cell} sectionSize={cell * 5} sectionThickness={1.2} sectionColor={scene.section} fadeDistance={Math.max(300, trial ? wide * 16 : reach * 9)} fadeStrength={1.5} infiniteGrid />
+        {geometry && built ? <Shade key={`${built.revision}${dark}`} of={geometry} colour={scene.shadow} dark={dark} faint={stress !== null} reach={reach} ground={ground} floor={floor} moves={parts !== null || moved !== null} /> : null}
         {children}
         <AtWork geometry={own && asItStands(own)} surface={surface} dark={dark} colour={scene.measure} room={room} />
         <SeesAll />

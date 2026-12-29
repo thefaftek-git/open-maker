@@ -66,7 +66,7 @@ def attempt(designs: Designs, design: Design, version: Version, asked: dict[str,
     finer = [_came_true(again, asked["things"], one) for one in wants]
     verdict = "seen" if not good else "works" if all(true for true, _ in good) else "fails"
     trial = {
-        "title": asked["title"], "says": asked["says"], "seconds": asked["seconds"], "frames": len(tried.times), "verdict": verdict,
+        "title": asked["title"], "says": asked["says"], "seconds": asked["seconds"], "frames": len(tried.times), "ground": None if ground is None else round(ground["z"], 3), "verdict": verdict,
         "why": _why(good, finer),
         "things": [{key: one[key] for key in ("name", "shape", "size", "grams")} for one in asked["things"]],
         "drives": [_driven(parts, one, peak, tried) for one, peak in zip(drives, tried.peaks, strict=True)],

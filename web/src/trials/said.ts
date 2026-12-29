@@ -29,6 +29,8 @@ export interface Trial {
   says: string;
   seconds: number;
   frames: number;
+  /** How high the ground lies, in the program's own millimetres. `null`: there is none. */
+  ground: number | null;
   /** `seen`: nothing was said that has to come true. */
   verdict: "works" | "fails" | "seen";
   why: string;
@@ -60,7 +62,7 @@ const all = (some: unknown, good: (one: Record<string, unknown>) => boolean) => 
 
 const isTrial = (one: Record<string, unknown>) =>
   is.whole(one.id) && is.whole(one.frames) && [one.title, one.says, one.why].every(is.text)
-  && is.amount(one.seconds) && ["works", "fails", "seen"].includes(one.verdict as string)
+  && is.amount(one.seconds) && (one.ground === null || (typeof one.ground === "number" && Math.abs(one.ground) <= FAR)) && ["works", "fails", "seen"].includes(one.verdict as string)
   && all(one.things, ({ name, shape, size, grams }) => is.text(name) && ["ball", "egg", "cylinder", "box"].includes(shape as string) && is.size(size) && is.amount(grams)) && (one.things as Thing[]).length <= MOST_THINGS
   && all(one.drives, ({ joint, peak, allowed, unit, reached }) => is.text(joint) && is.amount(peak) && (allowed === null || is.amount(allowed)) && ["N·m", "N"].includes(unit as string) && typeof reached === "boolean")
   && all(one.marks, ({ at, says }) => is.amount(at) && is.text(says))

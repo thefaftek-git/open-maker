@@ -1,6 +1,6 @@
 # Whether a part stands a load
 
-*Stress*, in the bar under a design made from the parts of a STEP file, shows tests that an AI has set up: a part, how it is held, what pushes, and what came out. The part is seen in colours by its stress, and one can exaggerate how it bends.
+*Stress*, under *Find out* in the bar below a design made from the parts of a STEP file, shows tests that an AI has set up: a part, how it is held, what pushes, and what came out. The part is seen in colours by its stress, and one can exaggerate how it bends.
 
 - **An AI says the test as plain data,** with the tool `stress_test`: one part, one load. Either `pressed_between` two round holes, for a link or a strut, or `holds` and `loads`. A place is a point in the millimetres of the file: the middle of a hole, or a point on a face. Nothing of it is believed unread (`open_maker/strength/said.py`).
 - **The material comes from `materials`,** with its modulus and yield strength from a table of usual values (`open_maker/made/known.py`). For what isn't in there, the AI has to give the numbers. For foam, wood and carbon fiber there are none, since they don't behave like this.

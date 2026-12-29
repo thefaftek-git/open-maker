@@ -20,7 +20,7 @@ vi.mock("../viewer/View", () => ({ View: (props: unknown) => { seen.props = prop
 
 const BALL: Thing = { name: "Ball", shape: "ball", size: [20, 20, 20], grams: 435 };
 const TRIAL: Trial = {
-  id: 1, title: "Taking in a ball", says: "The arm folds down and rolls a ball in.", seconds: 2, frames: 3, verdict: "works", why: "The ball lies in the foot after 1.5 s.",
+  id: 1, title: "Taking in a ball", says: "The arm folds down and rolls a ball in.", seconds: 2, frames: 3, ground: 0, verdict: "works", why: "The ball lies in the foot after 1.5 s.",
   things: [BALL], drives: [{ joint: "Lift (motor)", peak: 12.34, allowed: 59, unit: "N·m", reached: true }, { joint: "Slide", peak: 140, allowed: null, unit: "N", reached: true }],
   marks: [{ at: 0.82, says: "Ball touches Bar" }, { at: 1.5, says: "Ball lies in Foot" }], notes: ["The friction is assumed."],
 };
@@ -92,6 +92,7 @@ describe("the trials", () => {
 
   it.each<[string, unknown]>([
     ["nothing", null],
+    ["a ground that is nowhere", { ...TRIAL, ground: "low" }],
     ["a verdict that nobody knows", { ...TRIAL, verdict: "perfect" }],
     ["a thing of a strange shape", { ...TRIAL, things: [{ ...BALL, shape: "cloud" }] }],
     ["a thing without a size", { ...TRIAL, things: [{ ...BALL, size: [20, 0, 20] }] }],

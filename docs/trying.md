@@ -1,6 +1,6 @@
 # Whether a machine does what it is for
 
-*Try it*, beside a design made from the parts of a STEP file, plays trials that an AI has set up: motors turn the joints, everything has its weight, and loose things such as balls roll, fall and are gripped. It says what came out, how much force each motor needed, and what touched what.
+*Try it*, under *Find out* in the bar below a design made from the parts of a STEP file, plays trials that an AI has set up: motors turn the joints, everything has its weight, and loose things such as balls roll, fall and are gripped. It says what came out, how much force each motor needed, and what touched what.
 
 - **An AI says the trial as plain data,** with the tool `try_out`: which joint goes where or how fast, how strong its motor is, which joints swing freely, what lies on the ground, whether the machine stands still, drives or stands on its own weight, and what has to come true. Nothing of it is believed unread (`open_maker/trying/said.py`).
 - **The machine is the design.** Its joints, ratios and curves are those one moves by hand. The weights come from `materials`, and how hard a part is to turn comes from its true shape. What nobody has said a material of counts as solid plastic, and the answer says so.
