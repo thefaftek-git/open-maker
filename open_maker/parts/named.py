@@ -16,6 +16,7 @@ from . import cords
 
 MOST = 200
 LONGEST_NAME = 40
+MOST_LEADS, MOST_POINTS = 8, 60  # joints that drive one other, and points that say how
 FARTHEST_MM = 10_000.0
 MOST_TURNS = 3600.0  # degrees that a joint goes one way: a wheel turns more than once
 ALIKE_COLOURS = re.compile(r"#[0-9a-f]{6}\Z")
@@ -30,7 +31,7 @@ class Part(NamedTuple):
     lies_on: str = "bottom"  # the side of it that lies on the bed: one of SIDES
     opens: dict[str, Any] | None = None  # {"to": "up", "by": 40.0} or {"turn": 110.0, "round": [[x, y, z], [x, y, z]]}
     on: str | None = None  # the part that carries it: when that one moves, this one goes along
-    bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn. With "slides" it goes along that line, in millimetres. With "with" and "times" it goes as another joint does
+    bends: dict[str, Any] | None = None  # {"label": "Arm", "round": [[x, y, z], [x, y, z]], "from": -30.0, "to": 80.0, "at": 10.0}, in degrees from how it is drawn. With "slides" it goes along that line, in millimetres. With "with" and "times" it goes as another joint does, or as several do
     real: tuple[dict[str, Any], ...] = ()  # what it is made of, when that came out of a STEP file: {"file", "place", "part", "name", "triangles", "colour", "at"}, one after the other in its triangles
     cord: dict[str, Any] | None = None  # {"through": [["Frame", [x, y, z]], ["Arm", [x, y, z]]], "stretches": 0.0}: it isn't stiff, and goes through points on other parts. With "winds" some of it lies on a drum
     painted: tuple[tuple[str, int], ...] = ()  # the colours that it has in its STEP file, each with so many triangles
@@ -131,7 +132,7 @@ def _joint(name: str, bends: Any, slides: Any) -> dict[str, Any] | None:
     if isinstance(bends, dict) and bends.get("slides") is True:  # as it is kept
         slides, bends = {"along" if key == "round" else key: value for key, value in bends.items() if key != "slides"}, None
     said, line, unit = (bends, "round", "degrees") if slides is None else (slides, "along", "millimetres")
-    how = f"{{\"{line}\": [(x, y, z), (x, y, z)], \"from\": -30, \"to\": 80}}: two points on {'the axis of the joint' if slides is None else 'the line that it slides along'}, and how far it goes both ways in {unit}. \"at\" says how it stands at first, and \"label\" what one calls this joint. If another joint drives it: {{\"{line}\": [...], \"with\": \"Name of that part\", \"times\": -0.5}}"
+    how = f"{{\"{line}\": [(x, y, z), (x, y, z)], \"from\": -30, \"to\": 80}}: two points on {'the axis of the joint' if slides is None else 'the line that it slides along'}, and how far it goes both ways in {unit}. \"at\" says how it stands at first, and \"label\" what one calls this joint. If another joint drives it: {{\"{line}\": [...], \"with\": \"Name of that part\", \"times\": -0.5}}. Several together: \"with\": [(\"One\", 1), (\"Other\", -0.5)]. And instead of a number points that say how far this one is for how far that one is: [(0, 0), (26, 50), (70, 50)]"
     if not isinstance(said, dict) or not {line} <= set(said) <= {line, "from", "to", "at", "label", "with", "times"} or not ({"from", "to"} <= set(said) or "with" in said):
         raise _odd(f"“{name}”: {'bends' if slides is None else 'slides'} has to be {how}.")
     label = _word(said.get("label", name))
@@ -139,10 +140,7 @@ def _joint(name: str, bends: Any, slides: Any) -> dict[str, Any] | None:
         raise _odd(f"“{name}”: the label of a joint has 1 to {LONGEST_NAME} letters.")
     own = {"slides": True} if slides is not None else {}
     if "with" in said:
-        times = said.get("times", 1)
-        if not is_number(times) or not times or abs(times) > 10_000 or not _word(said["with"]):
-            raise _odd(f"“{name}”: with is the name of the part whose joint drives this one, and times is how much further this one goes than that one.")
-        return {"label": label, "round": _edge(name, said[line]), "from": 0.0, "to": 0.0, "at": 0.0, **own, "with": said["with"], "times": float(times)}
+        return {"label": label, "round": _edge(name, said[line]), "from": 0.0, "to": 0.0, "at": 0.0, **own, **_follows(name, said["with"], said.get("times"))}
     low, high, at = said["from"], said["to"], said.get("at", 0)
     most = FARTHEST_MM if own else MOST_TURNS
     if not all(map(is_number, (low, high, at))) or not -most <= low <= 0 <= high <= most or high - low < (0.1 if own else 1) or not low <= at <= high:
@@ -196,48 +194,111 @@ def names_a_cord(parts: Iterable[Mapping[str, Any]], name: str) -> bool:
     return any(one["name"] == name and one.get("cord") for one in parts)
 
 
+def _follows(name: str, leads: Any, times: Any) -> dict[str, Any]:
+    """What drives a joint: one other with a number, which stays as it was always kept, or several, each with a number or with points."""
+
+    some = leads if isinstance(leads, list) else [[leads, 1 if times is None else times]]
+    if not 1 <= len(some) <= MOST_LEADS or (isinstance(leads, list) and times is not None) or not all(isinstance(one, list) and len(one) == 2 and _word(one[0]) for one in some):
+        raise _odd(f"“{name}”: with is the name of the part whose joint drives this one, and times how much further this one goes than that one. Or with is a list of up to {MOST_LEADS} of these: [(\"One\", 1), (\"Other\", -0.5)], without times. Their shares are added.")
+    found = [[_word(lead), _share(name, by)] for lead, by in some]
+    if len({lead.casefold() for lead, _ in found}) < len(found):
+        raise _odd(f"“{name}”: the same joint drives it twice. Say it once, with the sum.")
+    return {"with": found[0][0], "times": found[0][1]} if len(found) == 1 and isinstance(found[0][1], float) else {"with": found}
+
+
+def _share(name: str, by: Any) -> float | list[list[float]]:
+    if is_number(by) and by and abs(by) <= 10_000:
+        return float(by)
+    if not isinstance(by, list) or not 2 <= len(by) <= MOST_POINTS or not all(isinstance(point, list) and len(point) == 2 and all(is_number(one) and abs(one) <= 10 * FARTHEST_MM for one in point) for point in by):
+        raise _odd(f"“{name}”: times is a number other than 0, or 2 to {MOST_POINTS} points (how far that joint is, how far this one is then).")
+    points = [[float(one) for one in point] for point in by]
+    if any(b[0] <= a[0] for a, b in itertools.pairwise(points)):
+        raise _odd(f"“{name}”: the points of times go from the smallest place of the other joint to its largest.")
+    if not points[0][0] <= 0 <= points[-1][0] or abs(shared(points, 0.0)) > 1e-6:
+        raise _odd(f"“{name}”: the points of times have to go through (0, 0), since both joints are at 0 in how they are drawn.")
+    return points
+
+
+def shared(by: float | list[list[float]], far: float) -> float:
+    """How far a joint goes for how far the one is that drives it. Between two points in a straight line, and beyond the last one it stays there."""
+
+    return float(np.interp(far, *zip(*by, strict=True))) if isinstance(by, list) else far * by
+
+
+def follows(bends: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """The joints that drive this one, each with its share. None for one that somebody moves."""
+
+    leads = bends.get("with")
+    if leads is None:
+        return []
+    return [(lead, by) for lead, by in leads] if isinstance(leads, list) else [(leads, bends["times"])]
+
+
 def _linked(found: list[dict[str, Any]]) -> None:
     """A joint that another one drives, as gears and belts do: it stands and ends where that one takes it."""
 
     joints = {one["name"].casefold(): one for one in found if one["bends"]}
     for one in joints.values():
-        if "with" in one["bends"]:
-            leads = joints.get(_word(one["bends"]["with"]).casefold())
+        some = []
+        for word, by in follows(one["bends"]):
+            leads = joints.get(_word(word).casefold())
             if leads is None or leads is one:
                 raise _odd(f"“{one['name']}”: with has to be the name of another part that has a joint. {', '.join(repr(other['name']) for other in joints.values() if other is not one) or 'None'} has one.")
-            one["bends"]["with"] = leads["name"]
-    for one in joints.values():
-        first, times = driver({part["name"]: part["bends"] for part in joints.values()}, one["name"])
-        if not first:
-            raise _odd(f"“{one['name']}” is driven by a joint that it drives itself.")
-        if first != one["name"]:
-            leads = joints[first.casefold()]["bends"]
-            ends = sorted((leads["from"] * times, leads["to"] * times))
-            one["bends"].update({"from": ends[0] + 0.0, "to": ends[1] + 0.0, "at": leads["at"] * times + 0.0})
+            some.append([leads["name"], by])
+        if some:
+            one["bends"]["with"] = some if isinstance(one["bends"]["with"], list) else some[0][0]
+    by_name = {one["name"]: one["bends"] for one in joints.values()}
+    for name in by_name:
+        if not drivers(by_name, name):
+            raise _odd(f"“{name}” is driven by a joint that it drives itself.")
+    ends: dict[str, tuple[float, float]] = {}
+
+    def reach(name: str) -> tuple[float, float]:
+        if name not in ends:
+            bends, low, high = by_name[name], 0.0, 0.0
+            for lead, by in follows(bends):
+                begin, end = reach(lead)
+                places = [shared(by, far) for far in (begin, end, *(point[0] for point in by if begin < point[0] < end))] if isinstance(by, list) else [begin * by, end * by]
+                low, high = low + min(places), high + max(places)
+            ends[name] = (low, high) if "with" in bends else (bends["from"], bends["to"])
+        return ends[name]
+
+    stand = driven(found, {name: bends["at"] for name, bends in by_name.items() if "with" not in bends})
+    for name, bends in by_name.items():
+        if "with" in bends:
+            low, high = reach(name)
+            bends.update({"from": low + 0.0, "to": high + 0.0, "at": min(high, max(low, stand[name])) + 0.0})
 
 
-def driver(joints: Mapping[str, dict[str, Any]], name: str) -> tuple[str, float]:
-    """The joint that moves this one in the end, and how much further this one goes. No name if they go round in a circle."""
+def drivers(joints: Mapping[str, dict[str, Any]], name: str) -> frozenset[str]:
+    """The joints that somebody moves and that move this one in the end: itself, or those that drive it. None if they go round in a circle."""
 
-    times = 1.0
-    for _ in range(len(joints) + 1):
-        its = joints[name]
-        if "with" not in its:
-            return name, times
-        name, times = its["with"], times * its["times"]
-    return "", 0.0
+    found, to_see, seen = set(), [(name, frozenset((name,)))], 0
+    while to_see:
+        one, above = to_see.pop()
+        seen += 1
+        leads = [lead for lead, _ in follows(joints[one])]
+        if any(lead in above for lead in leads) or seen > 20_000:
+            return frozenset()
+        if not leads:
+            found.add(one)
+        to_see += [(lead, above | {lead}) for lead in leads]
+    return frozenset(found)
 
 
 def driven(parts: Sequence[Any], set_to: Mapping[str, float]) -> dict[str, float]:
-    """``set_to``: some joints by the names of their parts. The same, and all that go along with them."""
+    """``set_to``: some joints by the names of their parts. The same, and all that go along with them. The others stand as they are said to."""
 
     joints = {part["name"]: part["bends"] for part in parts if part["bends"]}
-    found = {}
-    for name in joints:
-        first, times = driver(joints, name)
-        if first in set_to:
-            found[name] = set_to[first] * times + 0.0
-    return found
+    known: dict[str, float] = {}
+
+    def stands(name: str) -> float:
+        if name not in known:
+            leads = follows(joints[name])
+            known[name] = sum(shared(by, stands(lead)) for lead, by in leads) if leads else float(set_to.get(name, joints[name]["at"]))
+        return known[name]
+
+    return {name: stands(name) + 0.0 for name in joints if drivers(joints, name) & set(set_to)}
 
 
 def _runs(name: str, said: Any, triangles: int) -> list[dict[str, Any]]:

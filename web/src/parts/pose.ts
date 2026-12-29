@@ -17,6 +17,9 @@ export interface PartOfDesign {
   cord?: Cord;
 }
 
+/** How much further a joint goes than the one that drives it. Or points: how far that one is, and how far this one is then. */
+export type Share = number | [number, number][];
+
 /** A joint, by which a part turns on the one that carries it, in degrees from how it is drawn, by the rule of the right hand. One that slides goes along its line, in millimetres. */
 export interface Bends {
   label: string;
@@ -27,24 +30,37 @@ export interface Bends {
   /** How it stands at first. */
   at: number;
   slides?: boolean;
-  /** The part whose joint drives this one, as a gear or a belt does, and how much further this one goes than that one. */
-  with?: string;
+  /** The part whose joint drives this one, as a gear or a belt does, and how much further this one goes than that one. Or several, whose shares are added. */
+  with?: string | [string, Share][];
   times?: number;
 }
 
-/** How far each joint goes when some of them were moved: `set` has a number for each part, and those that another one drives go along with it. */
+/** How far each joint goes when some of them were moved: `set` has a number for each part, and those that others drive go along with them. */
 export function driven(parts: PartOfDesign[], set: readonly number[]): number[] {
   const names = new Map(parts.map((part, at) => [part.name, at]));
-  return parts.map((part, at) => {
-    let [one, times]: [number, number] = [at, 1];
-    for (let steps = 0; steps < parts.length; steps += 1) {
-      const its = parts[one]?.bends;
-      const next = its?.with === undefined ? undefined : names.get(its.with);
-      if (next === undefined) break;
-      [one, times] = [next, times * (its!.times ?? 1)];
-    }
-    return part.bends ? (set[one] ?? 0) * times : 0;
-  });
+  const known = new Map<number, number>();
+  const stands = (at: number, deep = 0): number => {
+    const before = known.get(at);
+    if (before !== undefined) return before;
+    const bends = parts[at]?.bends;
+    const leads = bends && deep < parts.length ? follows(bends).filter(([name]) => names.has(name)) : [];
+    const far = !bends ? 0 : leads.length ? leads.reduce((sum, [name, by]) => sum + shared(by, stands(names.get(name)!, deep + 1)), 0) : (set[at] ?? 0);
+    known.set(at, far);
+    return far;
+  };
+  return parts.map((_, at) => stands(at));
+}
+
+const follows = ({ with: leads, times }: Bends): [string, Share][] => (leads === undefined ? [] : typeof leads === "string" ? [[leads, times ?? 1]] : leads);
+
+/** Between two points in a straight line, and beyond the last one it stays there. The server does the same (`open_maker/parts/named.py`). */
+function shared(by: Share, far: number): number {
+  if (typeof by === "number") return far * by;
+  const next = by.findIndex(([at]) => at >= far);
+  if (next === 0) return by[0]![1];
+  if (next < 0) return by[by.length - 1]![1];
+  const [[a, low], [b, high]] = [by[next - 1]!, by[next]!];
+  return low + ((high - low) * (far - a)) / (b - a);
 }
 
 /** How a part moves, as `open_maker/parts/page.py` found it out. In the program's own millimetres, Z up. */

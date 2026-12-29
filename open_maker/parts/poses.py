@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 import numpy as np
 
 from . import apart, cords
-from .named import Part, driver
+from .named import Part, drivers
 
 STEPS, MOST_STEPS, STEP_DEGREES = 6, 13, 10.0  # in so many places a joint is looked at on its way to each end. 13 for a whole turn: with 12, whatever has six arms would always look the same
 TOGETHER = {2: 9, 3: 5, 4: 4}  # so many places of each joint, when so many of them move together
@@ -22,12 +22,12 @@ AT_RANDOM = 200  # of five and more
 Places = dict[int, float]  # some joints, by the number of their part, and how each stands
 
 
-def leads(parts: Sequence[Part]) -> dict[int, int]:
-    """For each part with a joint the one that moves it: itself, or the one that drives it."""
+def leads(parts: Sequence[Part]) -> dict[int, frozenset[int]]:
+    """For each part with a joint the ones that move it: itself, or those that drive it."""
 
     names = {part.name: at for at, part in enumerate(parts)}
     joints = {part.name: part.bends for part in parts if part.bends}
-    return {names[name]: names[driver(joints, name)[0]] for name in joints}
+    return {names[name]: frozenset(names[lead] for lead in drivers(joints, name)) for name in joints}
 
 
 def between(parts: Sequence[Part]) -> dict[tuple[int, int], frozenset[int]]:
@@ -35,7 +35,7 @@ def between(parts: Sequence[Part]) -> dict[tuple[int, int], frozenset[int]]:
 
     chains, moves = [chain(parts, at) for at in range(len(parts))], leads(parts)
     stiff = [at for at, part in enumerate(parts) if not part.cord]
-    return {(one, other): frozenset(moves[joint] for joint in chains[one] ^ chains[other]) for one, other in itertools.combinations(stiff, 2)}
+    return {(one, other): frozenset().union(*(moves[joint] for joint in chains[one] ^ chains[other])) for one, other in itertools.combinations(stiff, 2)}
 
 
 def chain(parts: Sequence[Part], at: int) -> frozenset[int]:
@@ -56,7 +56,7 @@ def of_a_cord(parts: Sequence[Part], cord: Mapping[str, object]) -> frozenset[in
     chains = [chain(parts, names[name]) for name in {point[0] for point in cord["through"]}]  # type: ignore[attr-defined]
     alike = frozenset.intersection(*chains)
     own = {names[cord["winds"]["on"]]} if cord.get("winds") else set()  # type: ignore[index]
-    return frozenset(moves[joint] for joint in frozenset.union(*chains) - alike | own)
+    return frozenset().union(*(moves[joint] for joint in frozenset.union(*chains) - alike | own))
 
 
 def steps(part: Part) -> list[tuple[float, float]]:

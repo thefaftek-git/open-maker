@@ -33,3 +33,9 @@ test("parts out of a STEP file keep their colours, until somebody chooses one", 
   expect(ownPaint(red, { ...paint, chosen: true })).toBeNull();
   expect(ownPaint(part("Own"), paint)).toBeNull();
 });
+
+test("a joint follows several others, and along points", () => {
+  const list = [part("Arm", { bends: joint({}) }), part("Lift", { bends: joint({ slides: true }) }), part("Wing", { bends: joint({ with: [["Arm", [[0, 0], [30, 60], [90, 60]]], ["Lift", -2]] }) }), part("Tip", { bends: joint({ with: "Wing", times: 0.5 }) })];
+  expect([15, 30, 80].map((arm) => driven(list, [arm, 1, 0, 0]).slice(2))).toEqual([[28, 14], [58, 29], [58, 29]]);
+  expect(driven(list, [0, 0, 0, 0])).toEqual([0, 0, 0, 0]);
+});

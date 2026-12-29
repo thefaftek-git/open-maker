@@ -18,7 +18,7 @@ from open_maker.engine import Drawing, box, reading
 from open_maker.engine.errors import MakerError
 from open_maker.engine.native import Native
 from open_maker.engine.program import files_in, validate_source
-from open_maker.parts import apart, named, turn
+from open_maker.parts import apart, named, poses, turn
 
 scans = types.ModuleType("build123d.brep_from_stl")
 scans.detect_primitives = None  # type: ignore[attr-defined]
@@ -339,3 +339,46 @@ def test_the_line_of_a_cord(engine: Native, made: tuple[Designs, Design], tmp_pa
     body = 'cord = step("Cord.step")\nline = cord.line()\nline = line if line[0][0] < 1 else line[::-1]\nreturn {"Frame": rig, **{f"At {number}": Pos(*point) * Box(1, 1, 1) for number, point in enumerate(line)}, "Cord": cord}'
     parts = drawn(engine, made[1], body).parts
     assert [np.round(np.asarray(part.triangles).reshape(-1, 3).mean(axis=0) * 2).tolist() for part in parts if part.name.startswith("At")] and [[round((a + b) / 2, 2) for a, b in zip(box_of(part)[:3], box_of(part)[3:], strict=True)] for part in parts if part.name.startswith("At")] == [list(point) for point in through]
+
+
+def linked(engine: Native, design: Design, pin: str) -> tuple[named.Part, ...]:
+    body = f"""return {{
+    "Frame": rig.without("Mover", "Foot"), "Arm": {{"shape": rig.only("Arm"), "on": "Frame", {JOINT}}},
+    "Feet": {{"shape": rig.only("Foot"), "slides": {{"along": [(0, 0, 0), (0, 0, 1)], "from": -10, "to": 20, "at": 5}}}},
+    "Pin": {{"shape": rig.only("Pivot pin"), "on": "Frame", "bends": {{"round": [(0, 0, 0), (0, 0, 1)], {pin}}}}},
+}}"""
+    return drawn(engine, design, body).parts
+
+
+def test_a_joint_follows_several_others_and_along_points(engine: Native, made: tuple[Designs, Design]) -> None:
+    """As a wing does that is at its stop long before the arm is, and a belt on an arm that turns its wheel as well."""
+
+    parts = linked(engine, made[1], '"with": [("Arm", [(0, 0), (30, 60), (180, 60)]), ("feet", -2)]')
+    pin = parts[3].bends
+    assert pin and pin["with"] == [["Arm", [[0, 0], [30, 60], [180, 60]]], ["Feet", -2]] and (pin["from"], pin["to"], pin["at"]) == (-40, 80, -10)
+    assert [apart.together_with(parts, {1: arm, 2: 1.0})[3] for arm in (15.0, 30.0, 100.0)] == [28, 58, 58]
+    about = named.kept(parts)
+    assert [one["bends"]["at"] for one in named.posed(about, {"Arm": 15.0}) if one["bends"]] == [15, 5, 20]  # the feet stay where they are
+    assert named.again(about)[3]["bends"] == pin  # it is kept
+    assert poses.between(parts)[0, 3] == {1, 2} and poses.leads(parts)[3] == {1, 2}
+
+
+@pytest.mark.parametrize(
+    ("pin", "says"),
+    [
+        ('"with": "Arm", "times": [(0, 1), (30, 60)]', "have to go through (0, 0)"),
+        ('"with": "Arm", "times": [(0, 0), (30, 60), (20, 5)]', "from the smallest place"),
+        ('"with": [("Arm", 1), ("arm", 2)]', "drives it twice"),
+        ('"with": [("Arm", 1), ("Pin", 2)]', "with has to be the name of another part"),
+        ('"with": [("Arm", 1)], "times": 2', "without times"),
+    ],
+)
+def test_what_is_wrong_with_what_a_joint_follows(engine: Native, made: tuple[Designs, Design], pin: str, says: str) -> None:
+    with pytest.raises(MakerError) as wrong:
+        linked(engine, made[1], pin)
+    assert says in f"{wrong.value}"
+
+
+def test_joints_that_go_round_in_a_circle_are_seen() -> None:
+    joints = {"A": {"with": [["B", 1.0], ["C", 1.0]]}, "B": {"with": "A", "times": 2.0}, "C": {}}
+    assert named.drivers(joints, "A") == frozenset() and named.drivers(joints, "C") == {"C"}
