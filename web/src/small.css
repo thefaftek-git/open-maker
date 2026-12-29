@@ -84,7 +84,7 @@
   /* what a finger presses */
   input[type="range"] { touch-action: none; } /* on a slider it moves the slider, and never the page */
   :is(input:not([type="range"], [type="checkbox"], [type="radio"]), textarea) { font-size: 16px; }
-  .bar input[type="range"] { min-height: 44px; }
+  .bar input[type="range"], .sums .size > input[type="range"] { min-height: 44px; }
   .bar .text-button { justify-content: center; min-width: 44px; }
   .choice > button, .filaments .choice > button, .files-bar .choice > button { height: var(--tool); min-width: 44px; }
   .colours > div { margin: 0 calc(-1 * var(--x12)); }
@@ -93,8 +93,8 @@
   .parts li > .colours label { flex: 1 0 25%; }
   .filaments [role="radiogroup"] { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
   .filaments [role="radio"] { height: 44px; }
-  :is(.adjust, .parts, .your-ai, .how) .link, .settings summary, .talk summary { min-height: 44px; }
-  :is(.settings, .talk) summary { line-height: 44px; }
+  :is(.adjust, .parts, .your-ai, .how) .link, .settings summary, .talk summary, .sums summary { min-height: 44px; }
+  :is(.settings, .talk, .sums) summary { line-height: 44px; }
   .your-ai .link { min-width: 44px; justify-content: center; }
   :is(.parts .its-name, .save-menu .only-one > *, .steps > .rows li > button, .wiring > .its-title) { align-content: center; min-height: 44px; }
   .pop.floating kbd { display: none; } /* there are no keys to press */

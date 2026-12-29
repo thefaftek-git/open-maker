@@ -18,6 +18,7 @@
         1/materials.json     what it is made of, once an AI has said it (made/kept.py)
         1/tests.json         stress tests of its parts, with a test-1.bin for each (strength/kept.py)
         1/trials.json        how it did when it was tried out, with a trial-1.bin for each, and hulls.npz (trying/kept.py)
+        1/sums.json          the calculators that an AI has set up for it (sums/kept.py)
         files/               what you brought along (brought.py)
 
 Designs may also lie in folders of the person's own, as deep as they like: ``Open Maker/Gifts/Diwali/cable-clip-3f9a1c``. Such a

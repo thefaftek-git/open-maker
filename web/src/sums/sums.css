@@ -1,0 +1,52 @@
+/* Calculators with sliders. The card around them is that of the steps, and a slider with its field is that of Adjust. */
+.sums > .all-sums { display: grid; align-content: start; gap: var(--x8); min-height: 0; padding: 0 var(--x8) calc(var(--tool) + 4 * var(--x8)); overflow-y: auto; scrollbar-width: thin; font-size: var(--text-small); line-height: 1.45; } /* so that the last line can be drawn up over the bar, where that lies on the card */
+.sums .all-sums > ul { display: grid; gap: var(--x2); }
+.sums .older { padding: 0 var(--x8); }
+.sums :is(.soft, h3, summary, figcaption) { color: var(--soft); }
+.sums h3 { margin-bottom: var(--x4); font-size: var(--text-small); font-weight: 400; }
+.sums .its-title { display: grid; gap: var(--x2); width: 100%; padding: var(--x8); border-radius: var(--r-tile); text-align: left; overflow-wrap: anywhere; }
+.sums .its-title:hover { background: var(--over); }
+.sums .its-title[aria-expanded="true"] { background: var(--on); }
+.sums .its-title > b { font-size: var(--text); font-weight: 500; line-height: 1.4; }
+.sums .its-title > span { display: flex; align-items: center; gap: var(--x6); }
+.sums [data-verdict="fine"] > .icon { color: var(--olive); }
+.sums :is([data-verdict="warns"], .late) { color: var(--red); }
+.sums .opened { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--x12); padding: var(--x8) var(--x8) var(--x16); overflow-wrap: anywhere; }
+.sums .opened > :not(button) { width: 100%; }
+.sums .notes { display: grid; gap: var(--x4); }
+
+/* what one moves */
+.sums .inputs { display: grid; gap: var(--x12); font-size: var(--text); }
+.sums .size > input[type="range"] { grid-column: 1 / -1; }
+.sums .entry em { width: auto; min-width: 2.9ch; white-space: nowrap; }
+
+/* what comes out: large, and each with its name above it */
+.sums .figures { display: grid; gap: var(--x12); }
+.sums .figures > li { display: grid; gap: var(--x2); }
+.sums .figures b { color: var(--ink); font-size: var(--text-page); font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sums .figures small { color: var(--soft); font-size: var(--text); font-weight: 400; }
+.sums .figures > [data-warns] > b { color: var(--red); }
+.sums .late { display: flex; align-items: flex-start; gap: var(--x6); }
+.sums .late > .icon { flex: none; margin-top: var(--x2); }
+
+/* the picture: what stands at its top and its bottom, and under it from where to where the slider goes */
+.sums .plot { display: grid; gap: var(--x2); margin: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.sums .plot > figcaption { margin-bottom: var(--x4); }
+.sums .plot > svg { display: block; width: 100%; height: auto; border-radius: var(--r); background: var(--tile); overflow: visible; }
+.sums .plot path { fill: none; vector-effect: non-scaling-stroke; }
+.sums .plot .line { stroke: var(--olive); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sums .plot .line[data-line="1"] { stroke: var(--ink); }
+.sums .plot .line[data-line="2"] { stroke: var(--soft); }
+.sums .plot circle { fill: var(--olive); stroke: var(--paper); stroke-width: 1.5; }
+.sums .plot circle[data-line="1"] { fill: var(--ink); }
+.sums .plot circle[data-line="2"] { fill: var(--soft); }
+.sums .plot .mark { stroke: var(--faint); stroke-width: 1; }
+.sums .plot .limit { stroke: var(--red); stroke-width: 1; stroke-dasharray: 1 3; }
+.sums .plot > .ends { display: flex; justify-content: space-between; gap: var(--x8); }
+.sums .plot > ul { display: grid; gap: var(--x2); margin-top: var(--x4); }
+.sums .plot li { display: flex; align-items: center; gap: var(--x6); }
+.sums .plot li > svg { flex: none; width: 24px; height: 6px; overflow: visible; }
+
+.sums summary { cursor: pointer; }
+.sums .formulas { display: grid; gap: var(--x4); padding-top: var(--x8); }
+.sums code { font-size: var(--text-code); overflow-wrap: anywhere; }

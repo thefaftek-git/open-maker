@@ -10,12 +10,13 @@ import { useTall } from "../lib/small";
 import { PartsCard, roomBeside, roomToPick, useParts, type PartsCardProps } from "../parts";
 import { roomForSteps, StepLine, StepsButton, StepsCard, useSteps, type ForSteps } from "../steps";
 import { StressCard, useStress } from "../stress";
+import { SumsCard, useSums } from "../sums";
 import { TimeLine, TrialsCard, useTrials } from "../trials";
 import { useTryIt } from "../tryit";
 import { useWeight, WeightCard } from "../weight";
 import { useAreaSelection } from "./useAreaSelection";
 import type { CutAxis, CutThrough } from "./cutting";
-import { FindOut } from "./FindOut";
+import { FindOut, type Finding } from "./FindOut";
 import { View, type From, type Room } from "./View";
 
 export interface StageProps {
@@ -50,6 +51,7 @@ const CUTS: [CutAxis, string][] = [["x", "Side"], ["y", "Front"], ["z", "Top"]];
 export function Stage({ built, version, colour, room: given, dimmed, area, onArea, facings, rests, seen, unsaved, colouring, more, onAsk, forSteps }: StageProps) {
   const surface = useRef<Mesh>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const finder = useRef<HTMLButtonElement>(null);
   const [look, setLook] = useState<{ from: From; turn: number }>({ from: "corner", turn: 0 });
   const [sizes, setSizes] = useState(false);
   const [cut, setCut] = useState<CutThrough | null>(null);
@@ -77,17 +79,20 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const weight = useWeight(built, parts, rests);
   const stress = useStress(built, parts, rests);
   const trials = useTrials(built, parts, rests);
+  const sums = useSums(built, rests);
   const putTogether = (open: boolean) => {
     reset();
     weight?.show(false);
     stress?.show(false);
     trials?.show(false);
+    sums?.show(false);
     steps?.show(open);
   };
   const weigh = (open: boolean) => {
     parts?.close();
     stress?.show(false);
     trials?.show(false);
+    sums?.show(false);
     weight?.show(open);
   };
   const test = (open: boolean) => {
@@ -95,6 +100,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     setCut(null);
     weight?.show(false);
     trials?.show(false);
+    sums?.show(false);
     stress?.show(open);
   };
   const tryOut = (open: boolean) => {
@@ -102,8 +108,16 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
     setCut(null);
     weight?.show(false);
     stress?.show(false);
+    sums?.show(false);
     trials?.show(open);
     setUnfolded(false);
+  };
+  const workOut = (open: boolean) => {
+    parts?.close();
+    weight?.show(false);
+    stress?.show(false);
+    trials?.show(false);
+    sums?.show(open);
   };
   const [picking, setPicking] = useState(false);
   const aside = roomToPick(picking, window.innerWidth);
@@ -113,10 +127,19 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const inCard = parts && tries ? { ...parts, folded: !unfolded, fold: (folded: boolean) => setUnfolded(!folded) } : parts;
   const usual = parts && !parts.folded ? beside.room : free;
   const withParts = inCard && !inCard.folded ? beside.room : free;
-  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open || trials?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
+  const around = steps?.open ? roomForSteps(free, window.innerWidth) : weight?.open || stress?.open || trials?.open || sums?.open ? roomForSteps(withParts, window.innerWidth) : withParts;
   const trying = useTryIt(built, { seen, room: { ...around, usual: tries ? usual : undefined, left: around.left + aside, briefly: (around.briefly ?? 0) + aside }, filament: colour, parts, known: weight?.known, rests: !onAsk, onAsk });
   const { room } = trying;
   const playing = trials && trials.parts !== parts && !steps?.open ? trials.run : null; // also while the design goes back to where it stood
+  // A machine can always have something worked out. What one prints gets the list once an AI has set up a calculator for it.
+  const finds: Finding[] = [
+    ...(weight && stress && trials ? [
+      { name: "Weight", says: "And where it balances", icon: "weight", open: weight.open, onOpen: () => weigh(!weight.open) },
+      { name: "Stress", says: "What a part carries", icon: "stress", open: stress.open, onOpen: () => test(!stress.open) },
+      { name: "Try it", says: "How it moves, and what happens", icon: "play", open: trials.open, onOpen: () => tryOut(!trials.open) },
+    ] satisfies Finding[] : []),
+    ...(sums && (weight || sums.any || sums.open) ? [{ name: "Work it out", says: "Numbers to move, and what comes of them", icon: "sums", open: sums.open, onOpen: () => workOut(!sums.open) } satisfies Finding] : []),
+  ];
 
   return (
     <div className="stage">
@@ -125,7 +148,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
         {trying.scene}
       </View>
       {spot.layer}
-      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : trials?.open ? <TrialsCard trials={trials} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => tryOut(false)} /> : null}
+      {steps?.open ? <StepsCard {...forSteps} steps={steps} right={free.right} rests={rests} onClose={() => putTogether(false)} /> : weight?.open && parts ? <WeightCard weight={weight} parts={parts} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => weigh(false)} /> : stress?.open ? <StressCard stress={stress} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => test(false)} /> : trials?.open ? <TrialsCard trials={trials} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => tryOut(false)} /> : sums?.open ? <SumsCard sums={sums} version={version ?? 0} right={free.right} rests={rests} onAsk={forSteps.onAsk} onClose={() => workOut(false)} /> : null}
       {steps?.open ? null : inCard && !beside.none ? <PartsCard parts={inCard} left={beside.left} below={free.left === 0} unsaved={unsaved} rests={rests} plays={tries || playing !== null} colour={colour} colouring={colouring} onPicking={setPicking} /> : null}
       {built ? (
         <div className="foot" style={{ left: room.left, right: room.right }}>
@@ -157,13 +180,7 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
                 <IconButton icon="cut" label="Cut through" data-more="See inside. Drag the cut where you want it" onClick={() => setCut({ axis: "x", at: 0.5 })} />
                 {onArea ? <IconButton icon="spot" label="Point at a spot" data-more="Mark a place, then say what should change there" onClick={() => spot.toggle()} /> : null}
                 {steps ? <StepsButton onOpen={() => putTogether(true)} /> : null}
-                {weight && stress && trials ? (
-                  <FindOut opener={trials.opener} all={[
-                    { name: "Weight", says: "And where it balances", icon: "weight", open: weight.open, onOpen: () => weigh(!weight.open) },
-                    { name: "Stress", says: "What a part carries", icon: "stress", open: stress.open, onOpen: () => test(!stress.open) },
-                    { name: "Try it", says: "How it moves, and what happens", icon: "play", open: trials.open, onOpen: () => tryOut(!trials.open) },
-                  ]} />
-                ) : null}
+                {finds.length ? <FindOut opener={trials?.opener ?? finder} all={finds} /> : null}
                 {trying.button}
                 {more}
               </div>
