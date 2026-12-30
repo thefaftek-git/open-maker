@@ -16,6 +16,6 @@ const PATHS = {
 } as const;
 
 export type Drawn = keyof typeof PATHS;
-export const OF_KIND: Record<Kind, Drawn> = { picture: "picture", text: "text", pdf: "pdf", model: "design", design: "design", folder: "folder", other: "other" };
+export const OF_KIND: Record<Kind, Drawn> = { picture: "picture", text: "text", pdf: "pdf", model: "design", outline: "design", design: "design", folder: "folder", other: "other" };
 
 export const Drawing = ({ of, size }: { of: Drawn; size?: SignSize }) => <Pen d={PATHS[of]} size={size} />;

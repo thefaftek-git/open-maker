@@ -598,7 +598,7 @@ class Files:
 
     def __call__(self, name) -> Real:  # noqa: ANN001
         if not isinstance(name, str) or name not in self._given:
-            raise ValueError(f"step takes the name of a STEP file of this design, written out: {', '.join(repr(one) for one in self._given) or 'there is none'}")
+            raise ValueError(f"step takes the name of a STEP file or a mesh of this design, written out: {', '.join(repr(one) for one in self._given) or 'there is none'}")
         if name not in self.open:
             self.open[name] = File(name, self._given[name])
         file = self.open[name]

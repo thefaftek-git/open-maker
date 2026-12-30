@@ -178,6 +178,19 @@ def files_in(code: str) -> list[str]:
     return list(dict.fromkeys(call.args[0].value for call in calls if isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)))
 
 
+def outlines_in(code: str) -> list[str]:
+    """The flat drawings that a program takes shapes from: every ``outline("...")`` in it."""
+
+    calls = (node for node in ast.walk(ast.parse(code)) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "outline" and node.args)
+    return list(dict.fromkeys(call.args[0].value for call in calls if isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)))
+
+
+def taken_in(code: str) -> list[str]:
+    """All that a program takes from the files of its design, as :data:`engine.Files` is asked for them."""
+
+    return [*files_in(code), *(f"outline/{name}" for name in outlines_in(code))]
+
+
 def params_for(schema: dict[str, dict[str, float | str]], raw: Any) -> dict[str, float]:
     """Accept only declared finite slider values, within their published bounds."""
 

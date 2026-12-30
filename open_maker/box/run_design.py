@@ -1,6 +1,6 @@
 """Runs one design's program inside its box, and writes the shape.
 
-It lies in a folder of its own because the program can read that folder. Put nothing beside it but ``real.py`` and ``reshape.py``, which are parts of it.
+It lies in a folder of its own because the program can read that folder. Put nothing beside it but ``real.py``, ``reshape.py`` and ``flat.py``, which are parts of it.
 """
 
 from __future__ import annotations
@@ -394,6 +394,7 @@ class Rounding:
 
 ROUNDING_HERE = Rounding()
 FILES_HERE: dict = {}
+OUTLINE = "outline/"  # before the name of a flat drawing among the files that a program takes
 
 
 def _files(given: dict):  # noqa: ANN202
@@ -410,6 +411,19 @@ def _files(given: dict):  # noqa: ANN202
     return FILES_HERE["files"]
 
 
+def _outlines(given: dict):  # noqa: ANN202
+    """What ``outline`` is in the program: the shapes of flat drawings."""
+
+    if not given:
+        return None
+    if "outlines" not in FILES_HERE:
+        sys.path.append(str(Path(__file__).resolve().parent))
+        import flat
+
+        FILES_HERE["outlines"] = flat.Outlines(given)
+    return FILES_HERE["outlines"]
+
+
 def main(argv: list[str], sizes: dict | None = None) -> int:
     """Draw what the request says. ``sizes``: the same program once more, roughly, with these."""
 
@@ -421,8 +435,10 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
         output = request["stl"]
         ROUNDING_HERE.begin()
         ROUNDING_HERE.apply()
-        files = _files(request.get("files") or {})
-        namespace = {"__builtins__": {**SAFE_BUILTINS, **({"step": files} if files else {})}, "__name__": "custom_cad"}
+        taken = request.get("files") or {}
+        files = _files({name: where for name, where in taken.items() if not name.startswith(OUTLINE)})
+        outlines = _outlines({name.removeprefix(OUTLINE): where for name, where in taken.items() if name.startswith(OUTLINE)})
+        namespace = {"__builtins__": {**SAFE_BUILTINS, **({"step": files} if files else {}), **({"outline": outlines} if outlines else {})}, "__name__": "custom_cad"}
         exec(compile(source, "<custom CAD>", "exec"), namespace, namespace)  # noqa: S102 - source passed the parent AST policy
         given, parts = namespace["build"](params), None
         if _with_real_ones(given):

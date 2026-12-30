@@ -11,7 +11,7 @@ from . import CHANGED, Drawing, Files, Rough, changed_name, never, no_files
 from .box import MAX_STL_BYTES, Box, Boxes, left, why_not
 from .errors import MakerError
 from .live import Live
-from .program import files_in, params_for, safe_traceback, source, validate_source
+from .program import params_for, safe_traceback, source, taken_in, validate_source
 from .solid import proven
 
 
@@ -37,7 +37,7 @@ class Native:
 
     def draw(self, program: Any, sizes: Any = None, stopped: Callable[[], bool] = never, files: Files = no_files) -> Drawing:
         code, schema, values = _asked(program, sizes)
-        its = {name: files(name) for name in files_in(code)}  # the first time a large one is read here, which takes minutes. Nobody else has to wait for that
+        its = {name: files(name) for name in taken_in(code)}  # the first time a large one is read here, which takes minutes. Nobody else has to wait for that
         with self._boxes.one() as box:
             said = _drawn(box, code, values, stopped, files=its)
             changed = _changed(box, said)
@@ -50,7 +50,7 @@ class Native:
 
     def step(self, program: Any, sizes: Any, name: str, files: Files = no_files) -> bytes:
         code, _schema, values = _asked(program, sizes)
-        its = {name: files(name) for name in files_in(code)}
+        its = {name: files(name) for name in taken_in(code)}
         with self._boxes.one() as box:
             _drawn(box, code, values, never, name, its)
             step = left_in_the_box(box.step, b"ISO-10303-21;")
@@ -60,7 +60,7 @@ class Native:
 
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, files: Files = no_files) -> Rough | None:
         code, _schema, values = _asked(program, sizes)
-        return self._live.draw(code, values, newer, {name: files(name) for name in files_in(code)})
+        return self._live.draw(code, values, newer, {name: files(name) for name in taken_in(code)})
 
 
 def left_in_the_box(path: Path, begins: bytes) -> bytes | None:

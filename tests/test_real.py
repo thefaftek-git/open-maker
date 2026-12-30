@@ -123,7 +123,7 @@ return {"Left": left, "Right": right.moved(Pos(0, 0, 100)), "Same": one, "Frame"
     ("body", "says"),
     [
         ('return rig.only("Arn")', "Nothing in \"Rig 1.step\" is called \"Arn\". Close to it: 'Arm'"),
-        ('return step("Other.step")', "This design has no STEP file \"Other.step\". It has \"Rig 1.step\""),
+        ('return step("Other.step")', "This design has no 3D file \"Other.step\". It has \"Rig 1.step\""),
         ('return {"A": rig.only("Arm"), "B": {"shape": rig.only("Mover"), "bends": {"round": [(0, 0, 0), (0, 0, 1)], "with": "A"}}}', "with has to be the name of another part that has a joint"),
         ('return {"A": rig.only("Arm"), "B": {"shape": rig.only("Foot"), "slides": {"along": [(0, 0, 0), (0, 0, 1)], "from": 5, "to": 9}}}', "0 has to lie between"),
         ('return 5 * rig', "moved by a Location"),

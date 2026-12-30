@@ -76,6 +76,7 @@ class Shape(NamedTuple):
     says: str  # about its unit, when there is something to say
     report: str = ""  # of a STEP file: its parts, where they are, and their exact sizes
     real: Path | None = None  # and the parts themselves, for designs (box/real.py)
+    solid: str = ""  # of a mesh that was asked for as a solid: what came of it, or "no: " and why nothing did
 
     @property
     def size_mm(self) -> list[float]:
@@ -94,12 +95,13 @@ def can_read() -> bool:
     return box.why_not() is None
 
 
-def model(file: Path, kind: str, real: Path | None = None) -> Shape:
+def model(file: Path, kind: str, real: Path | None = None, name: str = "") -> Shape:
     """The outer sizes of an STL, 3MF, OBJ or STEP file, and its triangles. An AI turns the pages of a STEP file in a folder one by one,
-    and reading it can take minutes, so the last few are remembered by what is in them. ``real``: where the parts of a STEP file shall lie afterwards."""
+    and reading it can take minutes, so the last few are remembered by what is in them. ``real``: where the parts of a STEP file shall lie
+    afterwards. With ``real`` and ``name`` a mesh is made a solid body, which lies there afterwards as a part with this name."""
 
     if kind != "step":
-        return _model(file, kind)
+        return _model(file, kind, real if name else None, name)
     if real:  # they are large, so they aren't remembered
         return _model(file, kind, real)
     with file.open("rb") as opened:
@@ -112,28 +114,69 @@ def model(file: Path, kind: str, real: Path | None = None) -> Shape:
     return known
 
 
-def _model(file: Path, kind: str, real: Path | None = None) -> Shape:
+def _model(file: Path, kind: str, real: Path | None = None, name: str = "") -> Shape:
     with _job(file, kind, box.why_not() is None, _ONE_MODEL) as (root, copy):
         script = shutil.copy(SCRIPTS / "model.py", root / "model.py")
-        if kind == "step":
-            for name in ("exact.py", "turning.py"):
-                shutil.copy(SCRIPTS / name, root / name)
-        job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer")]
+        for other in ("exact.py", "turning.py") if kind == "step" else ("exact.py", "turning.py", "solid.py") if real else ():
+            shutil.copy(SCRIPTS / other, root / other)
+        job = [str(script), str(copy), kind, str(root / "corners"), str(root / "answer"), *([seen(name)[:200]] if real and kind != "step" else [])]
         _run_in_python(job, root, MODEL_SECONDS, MODEL_MEMORY)
         try:
             said = understood(box.left(root / "answer"))
-            low, high = ([float(one) for one in said[name]] for name in ("low", "high"))
+            low, high = ([float(one) for one in said[corner]] for corner in ("low", "high"))
             corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3) if said["drawn"] else None
             if len(low) != 3 or len(high) != 3 or (corners is not None and not np.isfinite(corners).all()):
                 raise ValueError
-            if real and kind == "step":
+            solid = seen(str(said.get("solid", "")))[:400]
+            if real and (kind == "step" or (solid and not solid.startswith("no: "))):
                 _hand_on(root / "real", real)
             report = seen(_left(root / "report").decode("utf-8", "replace"))[:REPORT_LETTERS] if kind == "step" else ""
-            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200], report, real if real and real.is_file() else None)
+            return Shape(low, high, int(said["triangles"]), corners, str(said["says"])[:200], report, real if real and real.is_file() else None, solid)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise Unreadable("No shape could be read from it. It may be damaged, or not what its name says.") from exc
 
 
+class Flat(NamedTuple):
+    """A flat drawing: an SVG or a DXF file."""
+
+    low: list[float]  # x and y, in millimetres
+    high: list[float]
+    faces: int  # closed shapes
+    lines: int  # that don't close
+    says: str  # about its unit, and what was left out
+    triangles: np.ndarray | None  # for a picture from above
+    report: str  # the shapes one by one, in words for the AI
+
+    @property
+    def size_mm(self) -> list[float]:
+        return [round(b - a, 2) for a, b in zip(self.low, self.high, strict=True)]
+
+
+def outline(file: Path, kind: str, pack: Path | None = None) -> Flat:
+    """What is in an SVG or a DXF file. ``pack``: where its shapes shall lie afterwards, for designs (``outline(...)`` in ``box/flat.py``)."""
+
+    with _job(file, kind, box.why_not() is None, _ONE_MODEL) as (root, copy):
+        script = shutil.copy(SCRIPTS / "outline.py", root / "outline.py")
+        _run_in_python([str(script), str(copy), kind, str(root / "corners"), str(root / "answer")], root, MODEL_SECONDS, MODEL_MEMORY)
+        try:
+            said = understood(box.left(root / "answer"))
+            if said.get("ok") is False and said.get("said"):
+                raise Unreadable(f"No shapes could be read from it: {seen(str(said.get('why', '')))[:200]}.")
+            low, high = ([float(one) for one in said[corner]] for corner in ("low", "high"))
+            corners = np.frombuffer(box.left(root / "corners"), dtype="<f4").reshape(-1, 3, 3)
+            if len(low) != 2 or len(high) != 2 or not np.isfinite(corners).all() or len(corners) > OUTLINE_TRIANGLES:
+                raise ValueError
+            if pack:
+                _hand_on(root / "outline", pack)
+            report = seen(_left(root / "report").decode("utf-8", "replace"))[:REPORT_LETTERS]
+            return Flat(low, high, int(said["faces"]), int(said["lines"]), seen(str(said["says"]))[:600], corners if len(corners) else None, report)
+        except Unreadable:
+            raise
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise Unreadable("No shapes could be read from it. It may be damaged, or not what its name says.") from exc
+
+
+OUTLINE_TRIANGLES = 3_000_000
 PAIR_SECONDS = 40.0  # so long the kernel may think about one pair of parts. Most take a hundredth of a second
 AT_THE_SAME_TIME = max(1, min(10, (os.cpu_count() or 2) // 2))
 

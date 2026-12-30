@@ -1,8 +1,9 @@
 """Reads one 3D file inside its box: STL, 3MF, OBJ or STEP. It writes bare corners, and what the file says about itself.
 
-    python model.py <file> <kind> <corners> <answer>
+    python model.py <file> <kind> <corners> <answer> [<name>]
 
-Of a STEP file it also writes ``report``, beside the file: what ``exact.py`` finds in it.
+Of a STEP file it also writes ``report``, beside the file: what ``exact.py`` finds in it. With a name, a mesh is made a solid body as well
+(``solid.py``), and kept as ``real`` beside the file, just as the parts of a STEP file are: so a design can take it, cut it and save it as STEP.
 
 Somebody else made the file, so nothing outside the box ever reads it. What comes out are numbers in millimetres: ``corners``
 holds nine of them for each triangle, as 32-bit floats, and ``answer`` is a line of JSON.
@@ -122,7 +123,33 @@ def step(file: Path) -> tuple[np.ndarray, str]:
     return exact.read(file, file.with_name("report"), MOST_TRIANGLES)
 
 
-def main(file: str, kind: str, corners_file: str, answer_file: str) -> None:
+def as_solid(file: Path, corners: np.ndarray, name: str) -> str:
+    """Writes ``real`` beside the file: the bodies of the mesh as parts. In words what came of it, or why nothing did."""
+
+    sys.path.append(str(Path(__file__).resolve().parent))
+    import exact
+    import solid
+
+    try:
+        made = solid.bodies(corners)
+    except solid.NoSolid as why:
+        return f"no: {why}"
+    parts, roots, features, weights = [], [], {}, {}
+    for number, shape in enumerate(made, 1):
+        called = name if len(made) == 1 else f"{name}, body {number}"
+        part = exact.Part(number, called, shape, places=[np.eye(4)[:3]])
+        if not exact._mesh(part, *exact.FINE):
+            continue
+        parts.append(part)
+        roots.append(exact.Node(called, part, np.eye(4)[:3], str(number), number=number))
+        features[number], weights[number] = [], exact._weighed(shape)
+    if not parts:
+        return "no: the CAD kernel made no surfaces of it"
+    exact._keep(file.with_name("real"), roots, parts, features, weights)
+    return f"{len(parts)} bod{'y' if len(parts) == 1 else 'ies'}, {sum(weights[part.number][1] for part in parts) / 1000:.4g} cm³"
+
+
+def main(file: str, kind: str, corners_file: str, answer_file: str, name: str = "") -> None:
     try:
         corners, says = {"stl": stl, "3mf": three_mf, "obj": obj, "step": step}[kind](Path(file))
         points = np.asarray(corners, dtype=np.float64).reshape(-1, 3)
@@ -133,10 +160,12 @@ def main(file: str, kind: str, corners_file: str, answer_file: str) -> None:
         if few:
             Path(corners_file).write_bytes(np.asarray(corners, dtype="<f4").tobytes())
         answer = {"ok": True, "low": low.tolist(), "high": high.tolist(), "triangles": len(corners), "drawn": few, "says": says}
+        if name and kind != "step":
+            answer["solid"] = as_solid(Path(file), np.asarray(corners, dtype=np.float64).reshape(-1, 3, 3), name)
     except Exception as exc:  # noqa: BLE001 - whatever is wrong with it, it can't be read
         answer = {"ok": False, "why": f"{type(exc).__name__}: {exc}"[:300]}
     Path(answer_file).write_text(json.dumps(answer), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

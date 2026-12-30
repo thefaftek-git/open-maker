@@ -45,6 +45,7 @@ def never() -> bool:
 
 
 Files = Callable[[str], Path]  # for the name of a STEP file that a design has: where its parts lie
+OUTLINE = "outline/"  # before the name of a flat drawing, an SVG or a DXF file: where its shapes lie
 
 CHANGED = "changed/"  # what a real part with another shape has in place of its file's name, with the checksum of what was kept behind it
 

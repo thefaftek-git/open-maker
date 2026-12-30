@@ -2,7 +2,7 @@ import { api, ask } from "../api/client";
 import type { Plugin } from "../api/types";
 import { below } from "../lib/below";
 
-export type Kind = "picture" | "text" | "pdf" | "model" | "design" | "folder" | "other";
+export type Kind = "picture" | "text" | "pdf" | "model" | "outline" | "design" | "folder" | "other";
 
 /** Something that somebody brought, as the server describes it. `open_maker/brought.py` is the other side of this. */
 export interface Card {
