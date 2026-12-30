@@ -375,6 +375,7 @@ export function App() {
               <>
                 {FILES.map(([kind, says]) => file(close)(`.${kind}`, <><b>{kind.toUpperCase()}</b> <span>{says}</span></>))}
                 {step}
+                <SaveCut onSave={maker.save} onTrouble={maker.tell} onDone={close} />
               </>
             );
           }}

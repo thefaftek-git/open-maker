@@ -4,24 +4,25 @@ from __future__ import annotations
 
 import difflib
 import time
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ..brought import files_of
-from ..designs import Design, Designs, Version, is_link, write
+from ..designs import Design, Designs, Version
 from ..engine import Engine, strain
 from ..engine.errors import MakerError
 from ..engine.strain import Reckoned
+from ..made.drawn import DRAWN, exact
 from ..made.known import strength
 from ..made.weigh import Weighed, weighed
 from .kept import keep
 
+__all__ = ["DRAWN", "test"]
+
 ENOUGH = 2.0  # so many times the load it has to take before this says that it holds: loads are guesses, and shocks are larger
 SETTLED = 0.15  # so much the largest stress may still change with finer pieces
 BENDS_FAR = 0.5  # of its own thickness. Beyond that a plate gets stiffer than is reckoned here, and a strut softer
-DRAWN = "drawn.real"  # beside a version: what its program drew itself, as exactly as the parts of a STEP file are kept
 PRINTED = ("pla", "petg", "abs", "asa", "nylon", "tpu", "resin", "onyx")  # of which drawn parts are mostly printed
 AS_IT_IS = np.eye(4)[:3]
 
@@ -38,7 +39,7 @@ def test(designs: Designs, design: Design, version: Version, asked: dict[str, An
         shapes = files_of(design)(run["file"])
     else:
         whose, run, at, others = drawn, {"part": drawn + 1, "name": found.parts[drawn].name if found.parts else design.title}, AS_IT_IS, 0
-        shapes = _exact(design, version, engine)
+        shapes = exact(design, version, engine)
     material, sure, (e, nu, allowed, taken) = _material(asked, found, whose, run)
     job = {"part": run["part"], "e_mpa": e, "nu": nu, "bows": True, **_places(asked, at)}
     reckoned = strain.reckon(shapes, job)
@@ -112,19 +113,6 @@ def _drawn(found: Weighed, version: Version, name: str) -> int | None:
         if part.name.casefold() == plain and not any("file" in run for run in part.real):
             return whose
     return None
-
-
-def _exact(design: Design, version: Version, engine: Engine | None) -> Path:
-    """Where the exact shapes of what this version's program drew lie. They are made the first time somebody tests one, and kept beside the version."""
-
-    kept = version.folder / DRAWN
-    if is_link(kept):
-        raise MakerError(409, "a_link", "The exact shapes of this version are a link that leads somewhere else.")
-    if not kept.is_file():
-        if engine is None or not version.ours:
-            raise MakerError(422, "bad_test", "The exact shape of this part isn't there, and this version can't be drawn once more to have it. Draw the design anew, and test that.")
-        write(kept, engine.exact(version.code, version.sizes, files_of(design)))
-    return kept
 
 
 def _piece(found: Weighed, name: str, points: np.ndarray) -> tuple[int, dict[str, Any], np.ndarray, int]:

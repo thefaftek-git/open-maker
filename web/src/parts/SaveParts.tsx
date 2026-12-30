@@ -16,7 +16,7 @@ export function SaveParts({ revision, parts, file, cut, children }: { revision: 
       {file(".3mf", <><b>3MF</b> <span>All parts side by side on the bed, each with its name</span></>)}
       {file("/parts.zip", <><b>STL</b> <span>A file for each part, together in a ZIP</span></>)}
       {children}
-      {parts.some((part) => part.colours?.length) ? cut : null}
+      {cut}
       {revision && bed && !bed.fits ? <p role="status" className="too-much">{bed.says}</p> : null}
       <hr />
       <p>Only one part, as an STL</p>

@@ -33,7 +33,7 @@ interface SaveProps {
 /** The exact shape, for other CAD programs and for workshops. It is made at the first press, which takes as long as a drawing. */
 export const SaveStep = (props: SaveProps) => <Made onSave={props.onSave} onTrouble={props.onTrouble} onDone={props.onDone} kind="STEP" make={saveStep} says={props.version.ours ? "For CAD programs and workshops" : "Only for designs made in this Open Maker"} meanwhile="Making it, a few seconds" off={!props.version.ours} />;
 
-/** Of a machine out of a STEP file: a drawing for each flat part, and a list of all that is cut and bought. */
+/** A drawing for each flat part, and a list of all that is cut and bought. */
 export const SaveCut = (props: Omit<SaveProps, "version">) => <Made {...props} kind="DXF" make={saveCut} says="Flat parts to cut, and a cut list, in a ZIP" meanwhile="Looking at each part, up to a minute" />;
 
 function Made({ onSave, onTrouble, onDone, kind, make, says, meanwhile, off = false }: Omit<SaveProps, "version"> & { kind: string; make: (design: string, number: number) => Promise<void>; says: string; meanwhile: string; off?: boolean }) {

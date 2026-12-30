@@ -1,6 +1,6 @@
 # Files for cutting
 
-Parts of a STEP file that are flat plates become DXF files for a laser, a waterjet or a router. Tubes and bars become lines in a cut list, with their lengths and holes. All of it comes in one zip: the drawings, `cut list.csv` and `read me.txt`.
+Parts that are flat plates become DXF files for a laser, a waterjet or a router, whether they come out of a STEP file or your AI drew them. Tubes and bars become lines in a cut list, with their lengths and holes. All of it comes in one zip: the drawings, `cut list.csv` and `read me.txt`.
 
 - **The locked box finds out what a part is** (`open_maker/box_reading/flat.py`). It lays the exact shape flat and cuts through it at the heights where something begins or ends. All these sections on top of each other are what a straight cut has to leave: the outline, and each hole at its narrowest place.
 - **It looks twice.** The triangles of the part were made another way. None of their corners may lie outside of the drawing, and a hole has to be open all the way. If the two don't agree, there is no drawing, and the list says so.

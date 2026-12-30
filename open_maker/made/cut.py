@@ -10,12 +10,14 @@ from typing import Any
 
 from ..brought import files_of
 from ..designs import Design, Designs, Version
+from ..engine import Engine
 from ..engine.cutting import Shape
 from ..engine.errors import MakerError
 from ..files import file_name
 from ..parts import cutting
 from ..parts.cutting import Piece
 from ..parts.page import saved_as
+from .drawn import DRAWN, exact
 from .weigh import weighed
 
 ASKED = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/cut\.zip\Z")
@@ -24,7 +26,7 @@ IN_MEMORY = 4000  # parts, of which one is a few kilobytes
 
 TOOL: dict[str, Any] = {
     "name": "cut_list",
-    "description": "What has to be cut for the shown version out of STEP files, from which material, in which sizes and how many, and what is left to do by hand afterwards. The person gets a DXF for each flat part and this list under Download, DXF. Say the materials first. It takes up to a minute the first time.",
+    "description": "What has to be cut for the shown version, of parts out of STEP files and of named parts that you drew, from which material, in which sizes and how many, and what is left to do by hand afterwards. The person gets a DXF for each flat part and this list under Download, DXF. Say the materials first. It takes up to a minute the first time.",
     "input_schema": {"type": "object", "additionalProperties": False, "properties": {}},
 }
 
@@ -54,33 +56,38 @@ def _shapes(files: dict[str, Path], parts: list[tuple[str, int]]) -> dict[tuple[
     return whole
 
 
-def to_cut(designs: Designs, design: Design, version: Version) -> tuple[list[Piece], dict[tuple[str, int], Shape], bool]:
-    """All that came out of STEP files, what each of it is, and whether somebody has said the materials."""
+def to_cut(designs: Designs, design: Design, version: Version, engine: Engine | None = None) -> tuple[list[Piece], dict[tuple[str, int], Shape], bool]:
+    """All parts, what each of them is, and whether somebody has said the materials. Those out of STEP files, and the named parts that the
+    program drew itself: for these ``engine`` draws the version once more, the first time, to have their exact shapes (``drawn.py``)."""
 
     found = weighed(design, version, designs.triangles(design, version))
-    many = Counter((one.file, one.number, one.name, one.whose, (one.row or {}).get("material", ""), (one.row or {}).get("how", "")) for one in found.pieces if one.file)
-    if not many:
-        raise MakerError(404, "nothing_to_cut", "Only parts out of a STEP file can be cut from here, and this design has none.")
-    pieces = [Piece(file, number, name, found.parts[whose].name, count, material, how) for (file, number, name, whose, material, how), count in many.items()]
+    mixed = {one.whose for one in found.pieces if one.file}  # a named part with parts of a file in it: what was drawn beside them isn't cut from here
+    many = Counter((one.file or DRAWN, one.number if one.file else one.whose + 1, one.name, one.whose, (one.row or {}).get("material", ""), (one.row or {}).get("how", "")) for one in found.pieces if one.file or one.whose not in mixed)
+    if not version.parts:  # a design in one piece is its only part
+        pieces = [Piece(DRAWN, 1, design.title, design.title, 1, "", "")]
+    else:
+        pieces = [Piece(file, number, name, found.parts[whose].name, count, material, how) for (file, number, name, whose, material, how), count in many.items()]
+    if not pieces:
+        raise MakerError(404, "nothing_to_cut", "This design has nothing that could be cut.")
     find = files_of(design)
     parts = sorted({(one.file, one.number) for one in pieces if one.how not in NEVER_CUT})
-    return pieces, _shapes({name: find(name) for name in {file for file, _ in parts}}, parts) if parts else {}, found.version is not None
+    return pieces, _shapes({name: exact(design, version, engine) if name == DRAWN else find(name) for name in {file for file, _ in parts}}, parts) if parts else {}, found.version is not None
 
 
-def answer(designs: Designs, path: str) -> tuple[str, bytes, dict[str, str]] | None:
+def answer(designs: Designs, path: str, engine: Engine | None = None) -> tuple[str, bytes, dict[str, str]] | None:
     asked = ASKED.match(path)
     if not asked:
         return None
     design = designs.open(asked[1])
     version = designs.version(design, int(asked[2]))
-    pieces, shapes, _ = to_cut(designs, design, version)
+    pieces, shapes, _ = to_cut(designs, design, version, engine)
     return "application/zip", cutting.packed(pieces, shapes, design.title), saved_as(file_name(f"{design.title} to cut", version.number, "zip"))
 
 
-def use(designs: Designs, design: Design, version: Version) -> str:
+def use(designs: Designs, design: Design, version: Version, engine: Engine | None = None) -> str:
     """The list for the AI: short, without the names of files."""
 
-    pieces, shapes, said = to_cut(designs, design, version)
+    pieces, shapes, said = to_cut(designs, design, version, engine)
     rows = cutting.cut_list(pieces, shapes)
     lines = [] if said else ["Nobody has said the materials yet, so what is bought and what is cut was guessed from the shapes alone. Say them with `materials` first."]
     for row in rows:

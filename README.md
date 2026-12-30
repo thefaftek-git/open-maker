@@ -119,7 +119,7 @@ Some things that came out of it:
 | [Work it out](docs/sums.md): sliders for the numbers behind a design, like how strong a motor has to be | ✅ | ✅ |
 | [Go through what could hurt somebody](docs/safety.md) | ✅ | ✅, a first look and no approval |
 | Open a CAD file and change it | ✅ | ✅, [holes, lengths, flat sides and thickness of parts out of a STEP file](docs/reshaping.md) |
-| Files to cut flat parts, and a cut list | ✅ | ✅, for parts out of a STEP file |
+| Files to cut flat parts, and a cut list | ✅ | ✅ |
 | Start from a flat drawing, an SVG or a DXF file | ✅ | ✅, [its closed shapes are extruded as they are](docs/drawings.md) |
 | Turn a mesh into a STEP file | ✅ | ✅, [as a solid of flat faces](docs/meshes.md) |
 | Inches and pounds | ✅ | ✅, [for what the page shows](docs/units.md) |

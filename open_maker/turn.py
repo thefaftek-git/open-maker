@@ -527,7 +527,7 @@ class Turn:
         version = self._shown()
         self.line("Looking what has to be cut", "now")
         try:
-            says = cut.use(self.designs, self.design, version)
+            says = cut.use(self.designs, self.design, version, self.engine)
         except MakerError as exc:  # no failed attempt at drawing
             return Answer(str(exc), failed=True)
         self.line(f"Read what has to be cut for version {version.number}", "done")

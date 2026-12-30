@@ -266,3 +266,47 @@ def test_what_can_not_be_tested_of_a_drawn_design_is_said(drawn: tuple[Designs, 
     (second.folder / work.DRAWN).unlink(missing_ok=True)
     with pytest.raises(MakerError, match="can't be drawn once more"):
         work.test(designs, single, second, read({**SAID, "part": "Bar", "material": "PLA", **BENT}))
+
+
+# Files to cut for what a program drew itself
+
+PANELS = """from build123d import *
+PARAMS = {"thick": {"value": 3, "min": 2, "max": 6, "step": 1, "label": "Thickness"}}
+
+
+def build(p):
+    low = (Align.MIN, Align.MIN, Align.MIN)
+    side = Box(120, 80, p["thick"], align=low) - Pos(20, 20, 0) * Cylinder(4, 20)
+    return {"Side": side, "Other side": Pos(0, 0, 50) * side, "Rail": Pos(0, 100, 0) * Box(200, 20, 20, align=low), "Knob": Pos(0, 200, 10) * Sphere(10)}
+"""
+
+
+@needs_box
+def test_drawn_plates_and_bars_are_cut_like_those_of_a_file(drawn: tuple[Designs, Native, Design, Version, Design, Version]) -> None:
+    from open_maker.made import cut
+    from open_maker.parts import cutting
+
+    designs, engine, *_ = drawn
+    design = designs.new("Panels")
+    version = designs.add(design, engine.draw(PANELS, None), "x")
+    with pytest.raises(MakerError, match="can't be drawn once more"):
+        cut.to_cut(designs, design, version)  # nobody to draw it again, and nothing kept yet
+    pieces, shapes, said = cut.to_cut(designs, design, version, engine)
+    rows = {row["name"]: row for row in cutting.cut_list(pieces, shapes)}
+    assert not said and rows["Side"]["kind"] == "sheet" and rows["Side"]["thickness_mm"] == 3 and sorted(rows["Side"]["size_mm"]) == [80, 120]
+    assert rows["Side"]["count"] == 2 and "Other side" not in rows  # the same plate twice is one drawing
+    assert rows["Rail"]["kind"] == "bar" and rows["Rail"]["length_mm"] == 200 and rows["Knob"]["kind"] == "left"
+    kind, body, _ = cut.answer(designs, f"/api/designs/{design.id}/{version.number}/cut.zip") or ("", b"", {})  # the shapes are kept by now
+    assert kind == "application/zip" and body.startswith(b"PK")
+    assert "sheet: 2 x Side" in cut.use(designs, design, version, engine)
+
+
+@needs_box
+def test_a_design_in_one_piece_is_cut_as_its_only_part(drawn: tuple[Designs, Native, Design, Version, Design, Version]) -> None:
+    from open_maker.made import cut
+    from open_maker.parts import cutting
+
+    designs, engine, *_, single, second = drawn
+    pieces, shapes, _ = cut.to_cut(designs, single, second, engine)
+    (row,) = cutting.cut_list(pieces, shapes)
+    assert row["name"] == "Bar" and row["kind"] == "bar" and row["length_mm"] == 100

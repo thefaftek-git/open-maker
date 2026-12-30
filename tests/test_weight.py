@@ -155,7 +155,7 @@ def test_what_is_cut_goes_by_what_was_said_and_a_shape_is_looked_at_once(maker: 
     assert len(asked) == 3
 
 
-def test_a_design_that_one_prints_has_nothing_to_cut(maker: Maker) -> None:
+def test_a_drawn_design_whose_program_can_not_be_drawn_again_has_nothing_to_cut(maker: Maker) -> None:
     turn = Turn(maker.engine, maker.designs, kept_in(maker, crane()), maker.plugins, "Cut it")
     found = turn.use("cut_list", {})
-    assert found.failed and "STEP" in found.text
+    assert found.failed  # its exact shapes would have to be drawn once more (made/drawn.py), and this program is none
