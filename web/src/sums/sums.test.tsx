@@ -404,11 +404,16 @@ describe("the bar", () => {
     const { rerender } = render(show([]));
     await waitFor(() => expect(asked).toContain("/api/designs/arm/1/sums"));
     await act(async () => {});
-    expect(bar().queryByRole("button", { name: "Find out" })).toBeNull();
+    await userEvent.click(bar().getByRole("button", { name: "Find out" })); // a stress test can be asked for of anything
+    expect(bar().getByRole("button", { name: /^Stress/ })).toBeInTheDocument();
+    expect(bar().queryByRole("button", { name: /^Work it out/ })).toBeNull();
+    await userEvent.keyboard("{Escape}");
     now = SAID;
     rerender(show([], true));
     rerender(show([]));
-    await userEvent.click(await bar().findByRole("button", { name: "Find out" }));
+    await waitFor(() => expect(asked.filter((one) => one === "/api/designs/arm/1/sums").length).toBeGreaterThan(1));
+    await act(async () => {});
+    if (!bar().queryByRole("button", { name: /^Work it out/ })) await userEvent.click(bar().getByRole("button", { name: "Find out" }));
     expect(bar().queryByRole("button", { name: /^Weight/ })).toBeNull();
     await userEvent.click(bar().getByRole("button", { name: /^Work it out/ }));
     expect(cards()).toEqual(["Work it out"]);

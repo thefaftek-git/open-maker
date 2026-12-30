@@ -156,9 +156,9 @@ export function Stage({ built, version, colour, room: given, dimmed, area, onAre
   const playing = trials && trials.parts !== parts && !steps?.open ? trials.run : null; // also while the design goes back to where it stood
   // A machine can always have something worked out. What one prints gets the list once an AI has set up a calculator for it.
   const finds: Finding[] = [
-    ...(weight && stress && trials ? [
-      { name: "Weight", says: "And where it balances", icon: "weight", open: weight.open, onOpen: () => weigh(!weight.open) },
-      { name: "Stress", says: "What a part carries", icon: "stress", open: stress.open, onOpen: () => test(!stress.open) },
+    ...(weight ? [{ name: "Weight", says: "And where it balances", icon: "weight", open: weight.open, onOpen: () => weigh(!weight.open) } satisfies Finding] : []),
+    ...(stress ? [{ name: "Stress", says: "What a part carries", icon: "stress", open: stress.open, onOpen: () => test(!stress.open) } satisfies Finding] : []),
+    ...(trials ? [
       { name: "Try it", says: "How it moves, and what happens", icon: "play", open: trials.open, onOpen: () => tryOut(!trials.open) },
     ] satisfies Finding[] : []),
     ...(sums && (weight || sums.any || sums.open) ? [{ name: "Work it out", says: "Numbers to move, and what comes of them", icon: "sums", open: sums.open, onOpen: () => workOut(!sums.open) } satisfies Finding] : []),

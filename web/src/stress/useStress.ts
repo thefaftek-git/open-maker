@@ -30,13 +30,13 @@ export interface Stress {
   unseen: string;
 }
 
-/** The stress tests of a design of several parts, or `null` for one in one piece. `rests`: an AI is at work, and may be making new ones. */
+/** The stress tests of a design. One in one piece counts as its only part. `rests`: an AI is at work, and may be making new ones. */
 export function useStress(built: BuiltRevision | null, parts: Parts | null, rests: boolean): Stress | null {
   const [openIn, setOpenIn] = useState<string | null>(null); // the design, so that another one doesn't begin with it
   const [found, setFound] = useState<{ revision: string; said: Tests | null; trouble: string } | null>(null);
   const [chosen, setChosen] = useState<{ kind: string; id: number | null } | null>(null);
   const [drawn, setDrawn] = useState<{ revision: string; test: Test; shown: Shown | null; trouble: string } | null>(null);
-  const many = parts?.list.length ?? 0;
+  const many = parts ? parts.list.length : 1;
   const revision = many && built ? built.revision : null;
   const open = revision !== null && openIn === built?.kind;
   const asks = open ? revision : null;
@@ -60,7 +60,7 @@ export function useStress(built: BuiltRevision | null, parts: Parts | null, rest
     return () => stop.abort();
   }, [asks, test]);
 
-  if (!parts || !built || !revision) return null;
+  if (!built || !revision) return null;
   return {
     open, said, test,
     show: (yes) => setOpenIn(yes ? built.kind : null),

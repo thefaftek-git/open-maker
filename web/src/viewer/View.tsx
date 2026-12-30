@@ -346,7 +346,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, o
               {parts && geometry.parts.length === parts.list.length ? (
                 <Several key={built.kind} geometry={geometry} parts={parts} colour={colour} dimmed={stress ? "faint" : dimmed} cut={cut} dark={dark} surface={surface} spreadRef={spread} area={area} spot={spot} shape={Shape} within={stress && { at: stress.test.whose, it: <Stressed {...stress} dark={dark} /> }} />
               ) : (
-                <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={dimmed} dark={dark} />{spot}</>
+                <><Shape geometry={geometry} surface={surface} colour={colour} cut={cut} dimmed={stress ? "faint" : dimmed} dark={dark} />{stress ? <Stressed {...stress} dark={dark} /> : null}{spot}</>
               )}
               {sizes && !parts?.moved && !moved ? <SizeLines geometry={geometry} colour={scene.measure} /> : null}
               {trial?.trial ? <Things key={trial.trial.id} run={trial} trial={trial.trial} /> : null}
