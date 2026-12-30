@@ -44,6 +44,8 @@ def main(job: str) -> None:
         said["again"] = first.run("frames-again", STEP / 2)
     except Wrong as exc:
         said = {"wrong": exc.args[0], "about": exc.args[1] if len(exc.args) > 1 else ""}
+    except Exception as exc:  # noqa: BLE001 - whatever it is, the host shall hear of it
+        said = {"wrong": "model", "about": f"{type(exc).__name__}: {exc}"[:200]}
     (here / "answer").write_text(json.dumps(said), encoding="utf-8")
 
 
@@ -80,6 +82,41 @@ def hulls_of(triangles: np.ndarray, split: bool) -> list[np.ndarray]:
     except Exception:  # noqa: BLE001 - whatever it has against this shape, the whole hull is better than nothing
         return whole
     return [np.asarray(points, dtype=np.float64) for points, _ in found if len(points) >= 4] or whole
+
+
+ROUND_SHARE = 0.93  # of the cylinder around it: a hull that fills so much of it is taken as that cylinder, so that a wheel rolls and doesn't hobble on its facets
+
+
+def round_one(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float] | None:
+    """The cylinder that a hull is, if it is one: its middle, the way of its axis, its radius and half its length."""
+
+    from scipy.spatial import ConvexHull, QhullError
+
+    if len(points) < 12:
+        return None
+    try:
+        volume = ConvexHull(points).volume
+    except QhullError:
+        return None
+    middle = points.mean(axis=0)
+    _, ways = np.linalg.eigh(np.cov((points - middle).T))
+    for way in ways.T:
+        along = (points - middle) @ way
+        half, centre = float(np.ptp(along)) / 2, middle + way * (along.max() + along.min()) / 2
+        beside = (points - centre) - np.outer((points - centre) @ way, way)
+        radius = float(np.linalg.norm(beside, axis=1).max())
+        if radius > 0.5 and half > 0.1 and volume >= ROUND_SHARE * math.pi * radius * radius * 2 * half:
+            return centre, way, radius, half
+    return None
+
+
+def turn_to(way: np.ndarray) -> np.ndarray:
+    """A turn that brings z to this way."""
+
+    z = way / np.linalg.norm(way)
+    x = np.cross([0.0, 1.0, 0.0] if abs(z[1]) < 0.9 else [1.0, 0.0, 0.0], z)
+    x /= np.linalg.norm(x)
+    return np.column_stack([x, np.cross(z, x), z])
 
 
 # What moves
@@ -136,6 +173,8 @@ class Trial:
         spec.option.gravity = [0, 0, -9.81]
         spec.compiler.balanceinertia, spec.compiler.degree = True, False
         spec.memory = 512 * 1024**2
+        if (air := self.asked.get("air")) is not None:  # it brakes what moves, and a wind carries light things along
+            spec.option.density, spec.option.viscosity, spec.option.wind = 1.2, 1.8e-5, air["wind"]
         self._shapes(spec)
         world, ground, base = spec.worldbody, self.asked["ground"], self.asked["base"]
         if ground is not None:
@@ -167,9 +206,20 @@ class Trial:
             quat = np.zeros(4)
             mj.mju_mat2Quat(quat, turn[:, :3].ravel())
             for number in range(self.many[piece["shape"]]):
-                bodies[piece["part"]].add_geom(type=mj.mjtGeom.mjGEOM_MESH, meshname=f"{'m' if piece['mirrored'] else 's'}{piece['shape']}-{number}", pos=turn[:, 3] * MM, quat=quat, friction=[piece["grip"], 0.005, 0.0001], contype=ROBOT, conaffinity=touches, solref=(SOFT[piece["soft"]], 1.0), mass=0)
+                same = {"friction": [piece["grip"], 0.005, 0.0001], "contype": ROBOT, "conaffinity": touches, "solref": (SOFT[piece["soft"]], 1.0), "mass": 0}
+                if is_round := self.round.get((piece["shape"], number)):
+                    centre, way, radius, half = is_round
+                    if piece["mirrored"]:
+                        centre, way = centre * [-1, 1, 1], way * [-1, 1, 1]
+                    its = np.zeros(4)
+                    mj.mju_mat2Quat(its, (turn[:, :3] @ turn_to(way)).ravel())
+                    bodies[piece["part"]].add_geom(type=mj.mjtGeom.mjGEOM_CYLINDER, size=[radius * MM, half * MM, 0], pos=(turn[:, :3] @ centre + turn[:, 3]) * MM, quat=its, **same)
+                    continue
+                bodies[piece["part"]].add_geom(type=mj.mjtGeom.mjGEOM_MESH, meshname=f"{'m' if piece['mirrored'] else 's'}{piece['shape']}-{number}", pos=turn[:, 3] * MM, quat=quat, **same)
+        self.loose_bodies: dict[int, Any] = {}
         for at, thing in enumerate(self.things):
             self._thing(world, at, thing)
+        self._springs(spec, world, bodies)
         self._linked(spec)
         self._motors(spec)
         return spec
@@ -182,6 +232,7 @@ class Trial:
         with ThreadPoolExecutor(CORES) as some:
             split = dict(zip(fresh, some.map(lambda one: hulls_of(*one), fresh.values()), strict=True))
         self.many: dict[int, int] = {}
+        self.round: dict[tuple[int, int], tuple] = {}
         made = {}
         mirrored = {piece["shape"] for piece in self.asked["pieces"] if piece["mirrored"]}
         for at, shape in enumerate(self.asked["shapes"]):
@@ -194,6 +245,9 @@ class Trial:
                 made[f"ends-{at}"] = np.cumsum([len(one) for one in hulls], dtype=np.int64)
             self.many[at] = len(hulls)
             for number, points in enumerate(hulls):
+                if (found := round_one(np.asarray(points, dtype=np.float64))) is not None:
+                    self.round[at, number] = found
+                    continue
                 for name, sign in (("s", 1), ("m", -1)):
                     if sign > 0 or at in mirrored:
                         spec.add_mesh(name=f"{name}{at}-{number}", uservert=(points * [sign * MM, MM, MM]).ravel().tolist(), inertia=self.mj.mjtMeshInertia.mjMESH_INERTIA_CONVEX)
@@ -244,10 +298,28 @@ class Trial:
             if drive["most"] is not None:
                 one.forcelimited, one.forcerange = True, [-drive["most"], drive["most"]]
 
+    def _springs(self, spec, world, bodies: dict[int, Any]) -> None:  # noqa: ANN001
+        """A spring, an elastic band or a cord between two points: a line that pulls at both of them."""
+
+        for number, one in enumerate(self.asked.get("springs") or []):
+            rope = spec.add_tendon(name=f"spring-{number}")
+            for end, where in (("a", one["from"]), ("b", one["to"])):
+                on = bodies[where["part"]] if where["part"] is not None else self.loose_bodies[where["thing"]] if where["thing"] is not None else world
+                on.add_site(name=f"spring-{number}-{end}", pos=np.array(where["at"], dtype=float) * MM)
+                rope.wrap_site(f"spring-{number}-{end}")
+            rest = one["rest"] * MM
+            if one["kind"] == "cord":  # as long as it is and no longer, and slack below that
+                rope.limited, rope.range, rope.solref_limit = True, [0, rest], (0.004, 1.0)
+            else:
+                rope.stiffness, rope.damping = [one["stiff"] / MM, 0, 0], [one["damping"] / MM, 0, 0]  # the first of three: what grows evenly with its length
+                rope.springlength = [rest, rest] if one["kind"] == "spring" else [0, rest]
+
     def _thing(self, world, at: int, thing: dict[str, Any]) -> None:  # noqa: ANN001
         mj, half = self.mj, np.array(thing["size"], dtype=float) * MM / 2
         body = world.add_body(name=f"thing-{at}", pos=np.array(thing["at"]) * MM, quat=thing["turned"])
-        body.add_freejoint(name=f"thing-{at}")
+        self.loose_bodies[at] = body
+        if not thing.get("fixed"):  # one that stands still is a ramp, a step or a wall
+            body.add_freejoint(name=f"thing-{at}")
         kind, size = {"ball": (mj.mjtGeom.mjGEOM_SPHERE, [half[0], 0, 0]), "egg": (mj.mjtGeom.mjGEOM_ELLIPSOID, half), "cylinder": (mj.mjtGeom.mjGEOM_CYLINDER, [half[0], half[2], 0]), "box": (mj.mjtGeom.mjGEOM_BOX, half)}[thing["shape"]]
         body.explicitinertial, body.mass, body.ipos, body.inertia = True, thing["grams"] * GRAM, [0, 0, 0], _inertia(thing["shape"], half, thing["grams"] * GRAM, thing["hollow"])
         rest = thing["bounce"]
@@ -274,9 +346,9 @@ class Trial:
                 data.qpos[self.where[at]] = begin * self.unit[at]
         self.kept = [(at, leads, equality(f"joint-{at}")) for at, leads in self.follows]
         self.base = [equality(f"base-{name}") for name in ("x", "y", "turn")] if self.asked["base"]["kind"] == "drives" else []
-        for at, thing in enumerate(self.things):
-            first = int(model.jnt_dofadr[joint(f"thing-{at}")])
-            data.qvel[first : first + 3] = np.array(thing["speed"]) * MM
+        self.flies = {at: int(model.jnt_dofadr[joint(f"thing-{at}")]) for at, thing in enumerate(self.things) if not thing.get("fixed")}
+        for at, first in self.flies.items():
+            data.qvel[first : first + 3] = np.array(self.things[at]["speed"]) * MM
         mj.mj_forward(model, data)
         # How hard a motor pulls when it is behind: as hard as it may at a small error, or else so that it gets there within some hundredths of a second.
         full = np.zeros((model.nv, model.nv))
@@ -344,6 +416,10 @@ class Trial:
         loose = {int(body): int(name[6:]) for body in range(model.nbody) if (name := model.body(body).name).startswith("thing-")}
         self.pushes = [(one, model.body(f"part-{one['part']}" if one["part"] is not None else f"thing-{one['thing']}").id) for one in self.asked["pushes"]]
         hardest = [0.0] * things
+        drives = len(self.asked["drives"])
+        means, work = [0.0] * drives, [0.0] * drives
+        turned = [self.dof[drive["part"]] for drive in self.asked["drives"]]
+        self._pulling()
         inside = self._begins_in(owner, loose)
         number, step = 0, 0
         while True:
@@ -356,10 +432,15 @@ class Trial:
                     break
             self._tell(now)
             self._push(now)
+            self._pulls()
             mj.mj_step(model, data)
             step += 1
             for at, force in enumerate(data.actuator_force):
                 peaks[at] = max(peaks[at], abs(float(force)))
+                means[at] += abs(float(force)) * self.step / seconds
+                work[at] += abs(float(force) * float(data.qvel[turned[at]])) * self.step
+            if step % 4 == 0:
+                self._stretched()
             if step % 4 == 0 and data.ncon:
                 self._meets(now, owner, loose, met, marks, hardest)
             if step % 200 == 0 and (not np.isfinite(data.qpos).all() or np.abs(data.qpos).max() > 1e6 or data.warning[mj.mjtWarning.mjWARN_BADQACC].number):
@@ -369,7 +450,7 @@ class Trial:
             for one in (times, whole, joints, thing):
                 file.write(np.ascontiguousarray(one, dtype="<f4").tobytes())
         speeds = [float(data.qvel[one]) / self.unit[at] if one >= 0 else 0.0 for at, one in enumerate(self.dof)]
-        return {"peaks": peaks, "marks": marks[:200], "begins_in": inside, "hardest": hardest, "speeds": speeds}
+        return {"peaks": peaks, "marks": marks[:200], "begins_in": inside, "hardest": hardest, "speeds": speeds, "means": means, "work": work, "springs": self.sprung, "magnets": self.drawn_near, "sunk": self.sunk}
 
     def _begins_in(self, owner: dict[int, int], loose: dict[int, int]) -> list[dict[str, Any]]:
         deepest: dict[tuple, float] = {}
@@ -390,6 +471,71 @@ class Trial:
                 place = data.xpos[body] + data.xmat[body].reshape(3, 3) @ (np.array(one["at"], dtype=float) * MM)
                 data.xfrc_applied[body, :3] += force
                 data.xfrc_applied[body, 3:] += np.cross(place - data.xipos[body], force)
+
+    # What pulls without touching: springs are the engine's own, magnets and water are worked out here at each step
+
+    def _pulling(self) -> None:
+        mj, model = self.mj, self.model
+
+        def body(where: dict[str, Any]) -> int:
+            return model.body(f"part-{where['part']}").id if where["part"] is not None else model.body(f"thing-{where['thing']}").id if where["thing"] is not None else 0
+
+        self.ropes = [(mj.mj_name2id(model, mj.mjtObj.mjOBJ_TENDON, f"spring-{number}"), one) for number, one in enumerate(self.asked.get("springs") or [])]
+        self.sprung = [{"longest": 0.0, "shortest": 1e12, "hardest": 0.0} for _ in self.ropes]
+        self.pairs = [(one, body(one["from"]), body(one["to"])) for one in self.asked.get("magnets") or []]
+        self.drawn_near = [{"nearest": 1e12, "last": 0.0} for _ in self.pairs]
+        self.sunk = [0.0] * len(self.things)
+        self.wet = []
+        if (water := self.asked.get("water")) is not None:
+            for at, thing in enumerate(self.things):
+                if thing.get("fixed"):
+                    continue
+                half = np.array(thing["size"], dtype=float) * MM / 2
+                volume = {"ball": 4 / 3 * math.pi, "egg": 4 / 3 * math.pi, "cylinder": 2 * math.pi, "box": 8.0}[thing["shape"]] * float(half.prod())
+                self.wet.append((at, model.body(f"thing-{at}").id, self.flies[at], half, volume, water["level"] * MM, water["density"]))
+
+    def _spot(self, body: int, at: list[float]) -> np.ndarray:
+        return self.data.xpos[body] + self.data.xmat[body].reshape(3, 3) @ (np.array(at, dtype=float) * MM)
+
+    def _pull_at(self, body: int, spot: np.ndarray, force: np.ndarray) -> None:
+        if body:  # the room itself doesn't move
+            self.data.xfrc_applied[body, :3] += force
+            self.data.xfrc_applied[body, 3:] += np.cross(spot - self.data.xipos[body], force)
+
+    def _pulls(self) -> None:
+        data = self.data
+        for (one, a, b), found in zip(self.pairs, self.drawn_near, strict=True):
+            here, there = self._spot(a, one["from"]["at"]), self._spot(b, one["to"]["at"])
+            apart = float(np.linalg.norm(there - here))
+            gap = apart / MM
+            found["nearest"], found["last"] = min(found["nearest"], gap), gap
+            if apart > 1e-9:  # all of its pull when they touch, and a quarter of it at its reach
+                force = one["pull"] * (one["reach"] / (one["reach"] + gap)) ** 2 * (there - here) / apart
+                self._pull_at(a, here, force)
+                self._pull_at(b, there, -force)
+        for at, body, first, half, volume, level, density in self.wet:
+            high = float(np.abs(data.xmat[body].reshape(3, 3)[2]) @ half)  # how far it reaches above and below its middle, as it lies now
+            under = min(1.0, max(0.0, (level - (data.xpos[body][2] - high)) / (2 * high)))
+            self.sunk[at] = under
+            if under <= 0:
+                continue
+            speed, spin = data.qvel[first : first + 3], data.qvel[first + 3 : first + 6]
+            across = math.pi * float(np.sort(half)[1:].prod())
+            data.xfrc_applied[body, :3] += [0.0, 0.0, density * 9.81 * volume * under]
+            data.xfrc_applied[body, :3] -= 0.4 * density * across * under * float(np.linalg.norm(speed)) * speed
+            data.xfrc_applied[body, 3:] -= 0.05 * density * float(half.max()) ** 5 * under * (float(np.linalg.norm(spin)) + 0.5) * (data.xmat[body].reshape(3, 3) @ spin)
+
+    def _stretched(self) -> None:
+        mj, data = self.mj, self.data
+        for (rope, one), found in zip(self.ropes, self.sprung, strict=True):
+            long = float(data.ten_length[rope]) / MM
+            found["longest"], found["shortest"] = max(found["longest"], long), min(found["shortest"], long)
+            if one["kind"] == "cord":
+                pulls = max((float(data.efc_force[row]) for row in range(data.nefc) if data.efc_type[row] == mj.mjtConstraint.mjCNSTR_LIMIT_TENDON and data.efc_id[row] == rope), default=0.0)
+            else:
+                pulls = one["stiff"] * (long - one["rest"])
+                pulls = max(0.0, pulls) if one["kind"] == "elastic" else abs(pulls)
+            found["hardest"] = max(found["hardest"], pulls)
 
     def _meets(self, now: float, owner: dict[int, int], loose: dict[int, int], met: set, marks: list, hardest: list[float]) -> None:
         """When a thing touches a part for the first time, and how hard the hardest knock on it was."""

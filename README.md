@@ -114,7 +114,8 @@ Some things that came out of it:
 | Push it and see if it falls over | ✅ | ✅ |
 | What a machine weighs, and where it balances | ✅ | ✅ |
 | Stress test | ✅ | ✅ |
-| Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅, for rigid parts |
+| Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅ |
+| Try it beyond stiff parts | ✅ soft parts, liquids, light and sound too | Wheels that drive over ramps and sills, springs and cords, magnets, wind, floating, motor current. [Nothing bends or flows](docs/trying.md) |
 | [A rough picture within seconds](docs/sketch.md), while the AI works on the real one | ✅ | ✅ |
 | [Work it out](docs/sums.md): sliders for the numbers behind a design, like how strong a motor has to be | ✅ | ✅ |
 | [Go through what could hurt somebody](docs/safety.md) | ✅ | ✅, a first look and no approval |

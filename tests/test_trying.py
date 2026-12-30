@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
 import shutil
 import sys
 import types
@@ -332,3 +333,136 @@ def test_a_drawn_machine_is_tried_like_one_out_of_a_file(drawn_machine: Machine)
     found = run(drawn_machine, drives=[{"joint": "Lift", "to": [[0, 0], [1, 0]]}], wants=[{"kind": "reaches", "joint": "Arm", "at": 0, "within": 0.1}])
     drive = found["drives"][0]
     assert drive["peak"] == pytest.approx(ARM_KG * G * 0.2, rel=0.02) and drive["reached"] and found["verdict"] == "works"
+
+
+# Wheels on the ground, and what stands on it
+
+CART = '''from build123d import *
+PARAMS = {"wheel": {"value": 80, "min": 40, "max": 120, "step": 10, "label": "Wheel"}}
+
+
+def build(p):
+    r = p["wheel"] / 2
+    def wheel(x, y):
+        return Pos(x, y, r) * Rot(90, 0, 0) * Cylinder(r, 20)
+    def turns(x, y, **more):
+        return {"shape": wheel(x, y), "on": "Chassis", "bends": {"round": [(x, y, r), (x, y + 1, r)], "from": 0, "to": 360, **more}}
+    return {
+        "Chassis": Pos(0, 0, r + 20) * Box(300, 180, 20),
+        "Front left": turns(100, 110, label="Drive"),
+        "Front right": turns(100, -110, **{"with": "Front left", "times": 1}),
+        "Back left": turns(-100, 110, **{"with": "Front left", "times": 1}),
+        "Back right": turns(-100, -110, **{"with": "Front left", "times": 1}),
+    }
+'''
+
+
+@pytest.fixture(scope="module")
+def cart(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Machine]:
+    designs = Designs(tmp_path_factory.mktemp("cart") / "designs", b"k" * 32)
+    design = designs.new("Cart")
+    engine = Native()
+    try:
+        version = designs.add(design, engine.draw(CART, None), "x")
+    finally:
+        engine.close()
+    materials.keep(designs, design, 1, [{"parts": ["*"], "material": "6061-T6 aluminum", "g_cm3": 2.7, "grams": None, "together": None, "how": "bar", "sure": True, "from": ""}])
+    yield designs, design, version
+
+
+def went(machine: Machine, trial: dict[str, Any]) -> np.ndarray:
+    kind, body, _ = page.answer(machine[0], f"/api/designs/{machine[1].id}/1/trials/{trial['id']}.bin") or ("", b"", {})
+    frames, parts, things, _zero = (int(one) for one in np.frombuffer(body, "<u4", 4))
+    return np.frombuffer(body, "<f4", offset=16)[frames : frames + 7 * frames].reshape(frames, 7)
+
+
+@needs_box
+def test_wheels_drive_a_free_base_as_far_as_they_turn(cart: Machine) -> None:
+    found = run(cart, seconds=2, base={"kind": "free"}, ground={"grip": 0.9}, surfaces=[{"parts": ["*"], "grip": 0.9}], drives=[{"joint": "Drive", "speed": 360}])
+    whole = went(cart, found)
+    assert whole[-1, 0] - whole[-61, 0] == pytest.approx(2 * np.pi * 40, rel=0.02)  # in its last second: once round with each wheel
+    assert whole[-1, 0] > 400 and abs(whole[-1, 1]) < 5 and abs(whole[-1, 2]) < 1 and found["drives"][0]["reached"]
+
+
+@needs_box
+def test_a_free_base_climbs_a_sill_and_stops_at_a_wall(cart: Machine) -> None:
+    same = {"seconds": 3, "base": {"kind": "free"}, "ground": {"grip": 0.9}, "surfaces": [{"parts": ["*"], "grip": 0.9}], "drives": [{"joint": "Drive", "speed": 360}], "wants": [{"kind": "base_reaches", "at": [680, 0], "within": 90}]}
+    over = run(cart, things=[{"name": "Sill", "shape": "box", "size": [20, 400, 6], "at": [250, 0, 3], "fixed": True, "grip": 0.9}], **same)
+    assert over["verdict"] == "works" and over["why"].startswith("The base ended 6") and over["found"][0].startswith("The base ended 6")
+    stopped = run(cart, things=[{"name": "Wall", "shape": "box", "size": [20, 400, 200], "at": [250, 0, 100], "fixed": True}], **same)
+    assert stopped["verdict"] == "fails" and went(cart, stopped)[-1, 0] < 105 and "not at (680, 0)" in stopped["why"]
+    assert stopped["ends"] == [{"thing": "Wall", "at": [250.0, 0.0, 100.0]}]  # it stands where it stood
+
+
+HANGS = {"name": "Weight", "shape": "box", "size": 40, "grams": 1000}
+
+
+@needs_box
+@pytest.mark.parametrize(
+    ("kind", "begins", "more", "ends", "pulls"),
+    [
+        ("spring", 500, {"stiff": 0.5, "damping": 0.03}, 500 - 9.81 / 0.5, 9.81),  # it hangs as much lower as its weight stretches the spring
+        ("elastic", 600, {"stiff": 1.0, "rest": 300, "damping": 0.05}, 400 - 9.81, 9.81),  # slack at first, then as a spring
+        ("cord", 600, {"rest": 300}, 400, 9.81),  # it falls until the cord is taut, and hangs there
+    ],
+)
+def test_springs_bands_and_cords_pull_as_they_should(machine: Machine, kind: str, begins: float, more: dict[str, Any], ends: float, pulls: float) -> None:
+    spring = {"name": "Line", "kind": kind, "from": {"on": "room", "at": [0, -1000, 700]}, "to": {"on": "Weight", "at": [0, 0, 0]}, **more}
+    found = run(machine, seconds=6, ground=False, things=[{**HANGS, "at": [0, -1000, begins]}], springs=[spring])
+    assert found["ends"][0]["at"][2] == pytest.approx(ends, abs=1.5)
+    long, hardest = re.search(r"Line was between \d+ and (\d+) mm long, and pulled with up to ([\d.]+) N", " ".join(found["found"])).groups()  # type: ignore[union-attr]
+    assert float(long) >= 700 - ends - 1 and float(hardest) >= pulls * 0.98
+
+
+@needs_box
+def test_a_magnet_holds_what_is_lighter_than_its_pull(machine: Machine) -> None:
+    def tried(pull: float) -> dict[str, Any]:
+        things = [{"name": "Shelf", "shape": "box", "size": [100, 100, 10], "at": [0, -1000, 505], "fixed": True}, {"name": "Steel", "shape": "ball", "size": 20, "grams": 100, "at": [0, -1000, 490]}]
+        return run(machine, seconds=1, ground=False, things=things, magnets=[{"name": "Catch", "from": {"on": "Shelf", "at": [0, 0, -5]}, "to": {"on": "Steel", "at": [0, 0, 10]}, "pull": pull}])
+
+    held, dropped = tried(5), tried(0.5)
+    assert held["ends"][1]["at"][2] == pytest.approx(490, abs=0.5) and "Catch: the two came as near as 0." in " ".join(held["found"])
+    assert dropped["ends"][1]["at"][2] < 0
+
+
+@needs_box
+def test_air_brakes_a_light_ball_and_wind_carries_it(machine: Machine) -> None:
+    ball = {"name": "Ball", "shape": "ball", "size": 40, "grams": 2.7, "hollow": True, "at": [0, -1000, 2000]}
+    bare, still, blown = (run(machine, seconds=1, ground=False, things=[ball], **more)["ends"][0]["at"] for more in ({}, {"air": True}, {"air": {"wind": [5, 0, 0]}}))
+    assert bare[2] == pytest.approx(2000 - 4905, abs=5) and 300 < still[2] - bare[2] < 2500 and abs(still[0]) < 1 and blown[0] > 100
+
+
+@needs_box
+def test_things_float_or_sink_by_their_weight(machine: Machine) -> None:
+    things = [{"name": "Cork", "shape": "ball", "size": 50, "grams": 32.72, "at": [0, -1000, 0]}, {"name": "Steel", "shape": "ball", "size": 50, "grams": 500, "at": [200, -1000, 0]}]
+    found = run(machine, seconds=3, ground={"z": -200}, things=things, water={"level": 0}, wants=[{"kind": "floats", "thing": "Cork"}])
+    cork, steel = found["ends"]
+    assert found["verdict"] == "works" and cork["at"][2] == pytest.approx(0, abs=1.5) and steel["at"][2] == pytest.approx(-175, abs=1)
+    assert "Cork floats with 50% of it under water in the end." in found["found"] and "Steel is wholly under water in the end." in found["found"]
+    assert any("Only loose things are carried by the water" in note for note in found["notes"])
+
+
+@needs_box
+def test_a_motor_draws_the_current_that_its_torque_takes(machine: Machine) -> None:
+    levels = ARM_KG * G * 0.2 + ARM_KG / 8 * G * 0.4
+    found = run(machine, drives=[{"joint": "Lift", "to": [[0, 0], [1, 0]], "most": 2 * levels, "amps": 10, "volts": 12}])
+    peak, usual, energy = (float(one) for one in re.search(r"Lift drew up to ([\d.]+) A and ([\d.]+) A on average, ([\d.e-]+) Wh at 12 V", found["found"][0]).groups())  # type: ignore[union-attr]
+    assert peak == pytest.approx(5, rel=0.03) and usual == pytest.approx(5, rel=0.03) and energy == pytest.approx(12 * 5 / 3600, rel=0.04)
+
+
+@pytest.mark.parametrize(
+    ("asked", "says"),
+    [
+        ({"springs": [{"from": {"on": "room", "at": [0, 0, 0]}, "to": {"on": "Arm", "at": [0, 0, 0]}}]}, "stiff is a number"),
+        ({"springs": [{"kind": "cord", "from": {"on": "Arm", "at": [0, 0, 0]}, "to": {"on": "Arm", "at": [9, 0, 0]}}]}, "both ends on the same thing"),
+        ({"springs": [{"kind": "cord", "from": {"on": "Arn", "at": [0, 0, 0]}, "to": {"on": "room", "at": [9, 0, 0]}}]}, "Nothing here is called “Arn”"),
+        ({"magnets": [{"from": {"on": "room", "at": [0, 0, 0]}, "to": {"on": "Arm"}, "pull": 5}]}, "at is three numbers"),
+        ({"drives": [{"joint": "Lift", "to": 10, "amps": 5}]}, "amps needs most"),
+        ({"water": {"deep": 5}}, "level is a number"),
+        ({"air": 7}, "air is true"),
+        ({"wants": [{"kind": "base_reaches", "at": 5}]}, "base_reaches needs at"),
+    ],
+)
+def test_what_pulls_and_flows_is_read_with_care(machine: Machine, asked: dict[str, Any], says: str) -> None:
+    with pytest.raises(MakerError, match=says):
+        run(machine, **asked)

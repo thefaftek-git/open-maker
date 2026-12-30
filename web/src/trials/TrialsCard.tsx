@@ -73,11 +73,12 @@ function Opened({ trial, trials: { run, ready, unseen }, rests, onAsk }: Pick<Tr
           <ul className="moments">{trial.marks.map(({ at, says }, one) => <li key={one}><button type="button" disabled={!ready} data-hint="Show this moment" onClick={() => run.pull(at)}><span>{saysTime(at)} s</span> {says}</button></li>)}</ul>
         </div>
       ) : null}
+      {trial.found?.length ? <div><h3>What came out</h3><ul className="notes">{trial.found.map((one, at) => <li key={at}>{one}</li>)}</ul></div> : null}
       {trial.drives.length ? <div><h3>The most force that each needed</h3><ul className="drives">{trial.drives.map((drive, one) => <Needs key={one} drive={drive} />)}</ul></div> : null}
       {kinds.length ? (
         <div>
           <h3>What lies around</h3>
-          <ul className="things">{kinds.map(({ name, size, shape, grams, many, tone }, one) => <li key={one}><i style={{ background: tone }} /><span>{many > 1 ? `${many} × ` : ""}{name} <span className="soft">{shape === "ball" ? measures(size.slice(0, 1)) : measures(size)}, {saysGrams(grams)}</span></span></li>)}</ul>
+          <ul className="things">{kinds.map(({ name, size, shape, grams, fixed, many, tone }, one) => <li key={one}><i style={{ background: tone }} /><span>{many > 1 ? `${many} × ` : ""}{name} <span className="soft">{shape === "ball" ? measures(size.slice(0, 1)) : measures(size)}, {fixed ? "stands still" : saysGrams(grams)}</span></span></li>)}</ul>
         </div>
       ) : null}
       {trial.notes.length ? <div><h3>Good to know</h3><ul className="notes">{trial.notes.map((note, at) => <li key={at}>{note}</li>)}</ul></div> : null}

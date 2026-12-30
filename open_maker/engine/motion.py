@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -41,6 +42,11 @@ class Tried(NamedTuple):
     joints: np.ndarray  # frames x parts
     things: np.ndarray  # frames x things x 7
     content: bytes  # the same four, as the page gets them
+    means: Sequence[float] = ()  # of each drive: what it pulled with on average, N m or N
+    work: Sequence[float] = ()  # of each drive: the work it did, in joules, whichever way it turned
+    springs: Sequence[dict[str, float]] = ()  # of each spring: longest and shortest in mm, and the hardest pull in N
+    magnets: Sequence[dict[str, float]] = ()  # of each pair: the nearest they came, and how far apart they are in the end, in mm
+    sunk: Sequence[float] = ()  # of each thing: which share of it is under water in the end
 
 
 def key(corners: np.ndarray, split: bool) -> str:
@@ -78,7 +84,8 @@ def simulate(job: dict[str, Any], shapes: list[tuple[np.ndarray, bool]], known: 
             if "wrong" in said:
                 about = "".join(letter for letter in str(said.get("about") or "it doesn't say why") if letter.isprintable())[:200]
                 raise MakerError(422, "not_tried", WRONG.get(str(said["wrong"]), WRONG["burst"]).format(about=about))
-            tried, again = (_read(one, _bytes(root / name, MOST_BYTES), len(job["parts"]), len(job["things"]), len(job["drives"])) for one, name in ((said, "frames"), (said["again"], "frames-again")))
+            many = (len(job["parts"]), len(job["things"]), len(job["drives"]), len(job.get("springs") or ()), len(job.get("magnets") or ()))
+            tried, again = (_read(one, _bytes(root / name, MOST_BYTES), *many) for one, name in ((said, "frames"), (said["again"], "frames-again")))
             made = read_hulls(_bytes(root / "hulls.npz", MOST_HULL_BYTES))
             fresh = {keys[int(at)]: hull for at, hull in made.items() if at.isdigit() and int(at) < len(keys)}
         except MakerError:
@@ -97,7 +104,7 @@ def _bytes(where: Path, most: int) -> bytes:
     return content
 
 
-def _read(said: dict[str, Any], content: bytes, parts: int, things: int, drives: int) -> Tried:
+def _read(said: dict[str, Any], content: bytes, parts: int, things: int, drives: int, springs: int = 0, magnets: int = 0) -> Tried:
     frames, its_parts, its_things, _ = (int(one) for one in np.frombuffer(content, "<u4", 4))
     if (its_parts, its_things) != (parts, things) or frames < 2 or len(content) != 16 + 4 * frames * (1 + 7 + parts + 7 * things):
         raise ValueError
@@ -113,7 +120,12 @@ def _read(said: dict[str, Any], content: bytes, parts: int, things: int, drives:
     peaks, hardest, speeds = ([_some(one) for one in _list(said[name], many)] for name, many in (("peaks", drives), ("hardest", things), ("speeds", parts)))
     if (len(peaks), len(hardest), len(speeds)) != (drives, things, parts):
         raise ValueError
-    return Tried(peaks, marks, begins, hardest, speeds, times, whole.reshape(frames, 7), joints.reshape(frames, parts), thing.reshape(frames, things, 7), content)
+    means, work, sunk = ([_some(one) for one in _list(said.get(name, [0.0] * many), many)] for name, many in (("means", drives), ("work", drives), ("sunk", things)))
+    sprung = [{key: _some(one[key]) for key in ("longest", "shortest", "hardest")} for one in _list(said.get("springs", []), springs)]
+    near = [{key: _some(one[key]) for key in ("nearest", "last")} for one in _list(said.get("magnets", []), magnets)]
+    if (len(means), len(work), len(sunk), len(sprung), len(near)) != (drives, drives, things, springs, magnets):
+        raise ValueError
+    return Tried(peaks, marks, begins, hardest, speeds, times, whole.reshape(frames, 7), joints.reshape(frames, parts), thing.reshape(frames, things, 7), content, means, work, sprung, near, sunk)
 
 
 def _list(said: Any, most: int) -> list[Any]:

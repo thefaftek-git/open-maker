@@ -101,6 +101,8 @@ describe("the trials", () => {
     ["a unit that nobody knows", { ...TRIAL, drives: [{ ...TRIAL.drives[0], unit: "lb" }] }],
     ["a moment before the start", { ...TRIAL, marks: [{ at: -1, says: "x" }] }],
     ["a title that is none", { ...TRIAL, title: { toString: "x" } }],
+    ["something that came out and is no sentence", { ...TRIAL, found: ["It drove 600 mm.", 7] }],
+    ["a thing that half stands still", { ...TRIAL, things: [{ ...BALL, fixed: "yes" }] }],
   ])("are refused with %s", (_, trial) => expect(() => readTrials({ version: 1, trials: [trial] })).toThrow("damaged"));
 
   it("are refused when two have the same number", () => expect(() => readTrials({ version: 1, trials: [TRIAL, TRIAL] })).toThrow("damaged"));
@@ -334,6 +336,14 @@ describe("the card", () => {
     expect(choose).toHaveBeenLastCalledWith(2);
     await userEvent.click(screen.getByRole("button", { name: /Taking in/ }));
     expect(choose).toHaveBeenLastCalledWith(null);
+  });
+
+  it("says what came out beside the forces, and what stands still", () => {
+    const sill = { name: "Sill", shape: "box" as const, size: [20, 400, 6], grams: 1000, fixed: true as const };
+    const drove = { ...TRIAL, things: [BALL, sill], found: ["The base ended 640 mm along x and 2 mm along y from where it began.", "Drive drew up to 12 A and 4 A on average."] };
+    expect(readTrials({ version: 1, trials: [drove] }).trials[0]).toEqual(drove);
+    const { region } = card({ version: 1, trials: [drove] });
+    for (const words of ["What came out", "The base ended 640 mm along x", "Drive drew up to 12 A", "Sill 20 × 400 × 6 mm, stands still", "Ball 20 mm, 435 g"]) expect(region).toHaveTextContent(words);
   });
 
   it("asks about one that failed, and says when it is older", async () => {

@@ -17,7 +17,7 @@ from ..made.weigh import weighed
 from ..parts import apart
 from ..parts.named import Part, follows
 from . import heavy, kept
-from .said import odd
+from .said import ROOM, odd
 
 RATE = 60
 USUAL_GRIP = 0.5
@@ -55,8 +55,15 @@ def attempt(designs: Designs, design: Design, version: Version, asked: dict[str,
         "drives": [{key: one[key] for key in ("part", "kind", "plan", "most", "fastest")} for one in drives],
         "things": [{**one, "turned": _quaternion(one["turned"])} for one in asked["things"]],
         "pushes": [_push(parts, asked["things"], one) for one in asked["pushes"]],
+        "springs": [_spring(parts, asked["things"], begins, one) for one in asked["springs"]],
+        "magnets": [{**one, "from": _end(parts, asked["things"], one["from"]), "to": _end(parts, asked["things"], one["to"])} for one in asked["magnets"]],
+        "air": asked["air"], "water": asked["water"],
         "base": asked["base"], "ground": ground, "seconds": asked["seconds"], "rate": RATE,
     }  # fmt: skip
+    if asked["air"] is not None:
+        notes.append("The air is reckoned roughly: each part and each thing counts as a box of its own weight and size.")
+    if asked["water"] is not None:
+        notes.append("Only loose things are carried by the water, each as a whole and without waves. The design itself is not: a hull that floats can't be tried here.")
     wants = [_wanted(parts, asked["things"], one) for one in asked["wants"]]
     known = kept.hulls(design, version.number)
     tried, again, hulls = motion.simulate(job, shapes, known)
@@ -68,8 +75,9 @@ def attempt(designs: Designs, design: Design, version: Version, asked: dict[str,
     trial = {
         "title": asked["title"], "says": asked["says"], "seconds": asked["seconds"], "frames": len(tried.times), "ground": None if ground is None else round(ground["z"], 3), "verdict": verdict,
         "why": _why(good, finer),
-        "things": [{key: one[key] for key in ("name", "shape", "size", "grams")} for one in asked["things"]],
+        "things": [{**{key: one[key] for key in ("name", "shape", "size", "grams")}, **({"fixed": True} if one["fixed"] else {})} for one in asked["things"]],
         "drives": [_driven(parts, one, peak, tried) for one, peak in zip(drives, tried.peaks, strict=True)],
+        "found": _found(parts, asked, drives, tried),
         "marks": [mark for one in tried.marks if (mark := _mark(parts, asked["things"], one))][:40],
         "notes": notes + _notes(parts, asked, tried), "took": round(time.monotonic() - begun, 1), "asked": asked,
         "ends": [{"thing": one["name"], "at": [round(float(side), 1) + 0.0 for side in tried.things[-1, at, :3]]} for at, one in enumerate(asked["things"])],
@@ -116,6 +124,40 @@ def _push(parts: Sequence[Part], things: Sequence[dict[str, Any]], one: dict[str
     if part is not None and one["at"] is None:
         raise odd("A push on a part needs at: the point where it pushes, as the design is drawn.")
     return {"part": part, "thing": thing, "at": one["at"] or [0.0, 0.0, 0.0], "force": one["force"], "from": one["from"], "to": one["to"]}
+
+
+def _end(parts: Sequence[Part], things: Sequence[dict[str, Any]], one: dict[str, Any]) -> dict[str, Any]:
+    """Where one end of a spring or of a pair of magnets sits: on a part, on a thing, or in the room."""
+
+    if one["on"].casefold() == ROOM:
+        return {"part": None, "thing": None, "at": one["at"]}
+    stiff = [(at, part.name) for at, part in enumerate(parts) if not part.cord]
+    its = _thing([*(name for _, name in stiff), *(thing["name"] for thing in things), ROOM], one["on"])
+    part, thing = (stiff[its][0], None) if its < len(stiff) else (None, its - len(stiff))
+    return {"part": part, "thing": thing, "at": one["at"]}
+
+
+def _spring(parts: Sequence[Part], things: Sequence[dict[str, Any]], begins: dict[int, float], one: dict[str, Any]) -> dict[str, Any]:
+    """Without a length of its own it is at rest as it is drawn, with the joints as they stand at first."""
+
+    ends = [_end(parts, things, one[side]) for side in ("from", "to")]
+    if ends[0]["part"] == ends[1]["part"] and ends[0]["thing"] == ends[1]["thing"]:
+        raise odd(f"“{one['name']}” has both ends on the same thing, so it pulls at nothing.")
+    rest = one["rest"]
+    if rest is None:
+        places = apart.places(parts, begins)
+        spots = []
+        for end in ends:
+            at = np.array(end["at"], dtype=float)
+            if end["part"] is not None:
+                at = places[end["part"]][:3, :3] @ at + places[end["part"]][:3, 3]
+            elif end["thing"] is not None:
+                at = turned(np.array(_quaternion(things[end["thing"]]["turned"]))) @ at + np.array(things[end["thing"]]["at"])
+            spots.append(at)
+        rest = float(np.linalg.norm(spots[1] - spots[0]))
+        if rest < 0.01:
+            raise odd(f"“{one['name']}” has no length as it is drawn. Give it rest, in mm.")
+    return {"kind": one["kind"], "from": ends[0], "to": ends[1], "stiff": one["stiff"], "rest": rest, "damping": one["damping"]}
 
 
 def _wanted(parts: Sequence[Part], things: Sequence[dict[str, Any]], one: dict[str, Any]) -> dict[str, Any]:
@@ -249,6 +291,13 @@ def _came_true(tried: Tried, things: Sequence[dict[str, Any]], one: dict[str, An
         far = float(tried.joints[-1, one["which"]])
         good = abs(far - one["at"]) <= one["within"]
         return good, f"{one['joint']} reached {far:.1f}." if good else f"{one['joint']} ended at {far:.1f}, not at {one['at']:g}."
+    if one["kind"] == "base_reaches":
+        far = tried.whole[-1, :2] - tried.whole[0, :2]
+        good = float(np.linalg.norm(far - one["at"])) <= one["within"]
+        return good, f"The base ended {far[0]:.0f} mm along x and {far[1]:.0f} mm along y from where it began{'' if good else f', not at ({one['at'][0]:g}, {one['at'][1]:g})'}."
+    if one["kind"] == "floats":
+        under, name = tried.sunk[one["which"]], things[one["which"]]["name"]
+        return 0 < under < 0.999, f"{name} floats with {under:.0%} of it under water." if 0 < under < 0.999 else f"{name} {'is wholly under water' if under else 'is not in the water'} in the end."
     if one["kind"] == "softly":
         hardest = tried.hardest[one["which"]]
         return hardest <= one["most_n"], f"The hardest knock on {things[one['which']]['name']} was {hardest:.0f} N, and {one['most_n']:g} N is allowed."
@@ -273,6 +322,33 @@ def _driven(parts: Sequence[Part], one: dict[str, Any], peak: float, tried: Trie
     else:
         reached = abs(tried.speeds[at] - wanted) <= max(CLOSE_SPEED * abs(wanted), 1.0)
     return {"joint": (parts[at].bends or {})["label"], "peak": round(peak, 3), "allowed": one["most"], "unit": "N" if slides else "N·m", "reached": bool(reached)}
+
+
+def _found(parts: Sequence[Part], asked: dict[str, Any], drives: Sequence[dict[str, Any]], tried: Tried) -> list[str]:
+    """What came out beside the forces, a sentence each: where the base went, what the motors drew, how far springs were pulled, whether magnets met, what floats."""
+
+    found, seconds = [], asked["seconds"]
+    if asked["base"]["kind"] != "held":
+        far = tried.whole[-1, :3] - tried.whole[0, :3]
+        ahead = turned(tried.whole[-1, 3:]) @ turned(tried.whole[0, 3:]).T
+        found.append(f"The base ended {far[0]:.0f} mm along x and {far[1]:.0f} mm along y from where it began, {far[2]:+.0f} mm in height, turned by {np.degrees(np.arctan2(ahead[1, 0], ahead[0, 0])):.0f}°.")
+    for one, most, mean, work in zip(drives, tried.peaks, tried.means, tried.work, strict=True):
+        label = (parts[one["part"]].bends or {})["label"]
+        if one["amps"] is not None:
+            peak, usual = (one["amps"] * min(1.0, pull / one["most"]) for pull in (most, mean))
+            energy = f", {one['volts'] * usual * seconds / 3600:.3g} Wh at {one['volts']:g} V" if one["volts"] is not None else ""
+            found.append(f"{label} drew up to {peak:.3g} A and {usual:.3g} A on average{energy}. It did {work:.3g} J of work.")
+        elif work >= 0.001:
+            found.append(f"{label} did {work:.3g} J of work.")
+    for one, its in zip(asked["springs"], tried.springs, strict=True):
+        found.append(f"{one['name']} was between {its['shortest']:.0f} and {its['longest']:.0f} mm long, and pulled with up to {its['hardest']:.3g} N.")
+    for one, its in zip(asked["magnets"], tried.magnets, strict=True):
+        found.append(f"{one['name']}: the two came as near as {its['nearest']:.1f} mm, and are {its['last']:.1f} mm apart in the end.")
+    if asked["water"] is not None:
+        for thing, under in zip(asked["things"], tried.sunk, strict=True):
+            if not thing["fixed"]:
+                found.append(f"{thing['name']} {'floats with ' + format(under, '.0%') + ' of it under water' if 0 < under < 0.999 else 'is wholly under water' if under else 'is not in the water'} in the end.")
+    return found
 
 
 def _other(parts: Sequence[Part], things: Sequence[dict[str, Any]], one: dict[str, Any]) -> str:

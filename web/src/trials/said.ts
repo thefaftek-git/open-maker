@@ -9,6 +9,8 @@ export interface Thing {
   /** All of it along its own x, y and z, in millimetres. A cylinder lies along z. */
   size: number[];
   grams: number;
+  /** It stands where it is, whatever runs into it: a ramp, a step, a wall. */
+  fixed?: boolean;
 }
 
 /** What moves a joint: the most that it needed, against what it may have. */
@@ -39,6 +41,8 @@ export interface Trial {
   /** What happened when. */
   marks: { at: number; says: string }[];
   notes: string[];
+  /** What came out beside the forces, a sentence each: where a base went, what a motor drew, how far a spring was pulled. Older trials have none. */
+  found?: string[];
 }
 
 export interface TrialsSaid {
@@ -63,10 +67,11 @@ const all = (some: unknown, good: (one: Record<string, unknown>) => boolean) => 
 const isTrial = (one: Record<string, unknown>) =>
   is.whole(one.id) && is.whole(one.frames) && [one.title, one.says, one.why].every(is.text)
   && is.amount(one.seconds) && (one.ground === null || (typeof one.ground === "number" && Math.abs(one.ground) <= FAR)) && ["works", "fails", "seen"].includes(one.verdict as string)
-  && all(one.things, ({ name, shape, size, grams }) => is.text(name) && ["ball", "egg", "cylinder", "box"].includes(shape as string) && is.size(size) && is.amount(grams)) && (one.things as Thing[]).length <= MOST_THINGS
+  && all(one.things, ({ name, shape, size, grams, fixed }) => is.text(name) && ["ball", "egg", "cylinder", "box"].includes(shape as string) && is.size(size) && is.amount(grams) && (fixed === undefined || fixed === true)) && (one.things as Thing[]).length <= MOST_THINGS
   && all(one.drives, ({ joint, peak, allowed, unit, reached }) => is.text(joint) && is.amount(peak) && (allowed === null || is.amount(allowed)) && ["N·m", "N"].includes(unit as string) && typeof reached === "boolean")
   && all(one.marks, ({ at, says }) => is.amount(at) && is.text(says))
-  && Array.isArray(one.notes) && one.notes.every(is.text);
+  && Array.isArray(one.notes) && one.notes.every(is.text)
+  && (one.found === undefined || (Array.isArray(one.found) && one.found.every(is.text)));
 
 /** Nothing is drawn or said before all of it was looked at. */
 export function readTrials(answer: unknown): TrialsSaid {

@@ -28,7 +28,7 @@ export function kindsOf(things: Thing[]): { kinds: Kind[]; of: number[] } {
   const known = new Map<string, number>();
   const kinds: Kind[] = [];
   const of = things.map((thing) => {
-    const key = JSON.stringify([thing.name, thing.shape, thing.size, thing.grams]);
+    const key = JSON.stringify([thing.name, thing.shape, thing.size, thing.grams, thing.fixed === true]);
     let at = known.get(key);
     if (at === undefined) {
       known.set(key, (at = kinds.length));

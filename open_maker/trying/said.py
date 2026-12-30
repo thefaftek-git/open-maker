@@ -11,6 +11,8 @@ from ..engine.geometry import is_number
 from ..made.said import word
 
 SHAPES, SOFT, BASES = ("ball", "egg", "cylinder", "box"), ("hard", "rubber", "foam"), ("held", "drives", "free")
+SPRINGS = ("spring", "elastic", "cord")  # pushes and pulls, only pulls, doesn't stretch at all
+ROOM = "room"  # in place of a part or a thing: a spot that stands still
 TITLE, SAYS = 60, 300
 LONGEST, MOST_THINGS, MOST_DRIVES, MOST_POINTS, MOST_ROWS = 20.0, 60, 40, 60, 40
 FARTHEST_MM, FASTEST, STRONGEST = 1e5, 1e6, 1e6
@@ -30,6 +32,9 @@ def read(given: dict[str, Any]) -> dict[str, Any]:
         "things": _things(_rows(given, "things", MOST_THINGS)),
         "surfaces": [{"parts": _names(one), "grip": _number(one, "grip", 0, 5, 0.5), "soft": _one_of(one, "soft", SOFT, "hard")} for one in _rows(given, "surfaces", MOST_ROWS)],
         "pushes": [_push(one, seconds) for one in _rows(given, "pushes", MOST_ROWS)],
+        "springs": [_spring(one, at) for at, one in enumerate(_rows(given, "springs", MOST_ROWS), 1)],
+        "magnets": [_magnet(one, at) for at, one in enumerate(_rows(given, "magnets", MOST_ROWS), 1)],
+        "air": _air(given.get("air")), "water": _water(given.get("water")),
         "wants": [_want(one) for one in _rows(given, "wants", MOST_ROWS)],
     }  # fmt: skip
 
@@ -46,7 +51,13 @@ def _drive(one: dict[str, Any], seconds: float) -> dict[str, Any]:
     most, fastest = _number(one, "most", 1e-6, STRONGEST, math.nan), _number(one, "fastest", 1e-3, FASTEST, math.nan)
     if not math.isnan(fastest) and math.isnan(most):
         raise odd("fastest needs most as well: a motor has all of its force when it stands, and none at its fastest.")
-    return {"joint": _name(one, "joint"), "kind": kind, "plan": plan, "most": None if math.isnan(most) else most, "fastest": None if math.isnan(fastest) else fastest, "rotor": _number(one, "rotor", 0, 1e4, 0.0)}
+    amps, volts = _number(one, "amps", 1e-4, 1e5, math.nan), _number(one, "volts", 0.1, 1e5, math.nan)
+    if not math.isnan(amps) and math.isnan(most):
+        raise odd("amps needs most as well: it is the current that the motor draws at that torque or force.")
+    return {
+        "joint": _name(one, "joint"), "kind": kind, "plan": plan, "most": None if math.isnan(most) else most, "fastest": None if math.isnan(fastest) else fastest, "rotor": _number(one, "rotor", 0, 1e4, 0.0),
+        "amps": None if math.isnan(amps) else amps, "volts": None if math.isnan(volts) else volts,
+    }  # fmt: skip
 
 
 def _plan(said: Any, long: int, what: str) -> list[list[float]]:
@@ -93,12 +104,52 @@ def _things(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         shape = _one_of(one, "shape", SHAPES, None)
         if (shape == "ball" and len(set(size)) > 1) or (shape == "cylinder" and size[0] != size[1]):
             raise odd(f"“{name}” isn't round. Use an egg or a box, or make its sizes alike.")
+        fixed = one.get("fixed") is True  # it stands where it is, whatever runs into it: a ramp, a step, a wall
         found.append({
-            "name": name, "shape": shape, "size": [float(side) for side in size], "grams": _number(one, "grams", 0.01, 1e6, None), "hollow": one.get("hollow") is True, "at": point(one.get("at"), "at"),
+            "name": name, "shape": shape, "size": [float(side) for side in size], "grams": _number(one, "grams", 0.01, 1e6, 1000.0 if fixed else None), "hollow": one.get("hollow") is True, "at": point(one.get("at"), "at"), "fixed": fixed,
             "turned": point(one.get("turned") or [0, 0, 0], "turned", 360), "speed": point(one.get("speed") or [0, 0, 0], "speed", FASTEST),
             "grip": _number(one, "grip", 0, 5, 0.5), "soft": _one_of(one, "soft", SOFT, "hard"), "bounce": _number(one, "bounce", 0, 0.95, 0.0), "rolls": _number(one, "rolls", 0, 0.5, 0.01),
         })  # fmt: skip
     return found
+
+
+def _end(one: dict[str, Any], what: str) -> dict[str, Any]:
+    """One end of a spring or of a pair of magnets: on a part, on a thing, or at a spot in the room."""
+
+    said = one.get(what)
+    if not isinstance(said, dict):
+        raise odd(f"{what} is {{on, at}}: the name of a part or of a thing, or “{ROOM}” for a spot that stands still, and the point there.")
+    return {"on": _name(said, "on"), "at": point(said.get("at"), "at")}
+
+
+def _spring(one: dict[str, Any], number: int) -> dict[str, Any]:
+    kind = _one_of(one, "kind", SPRINGS, "spring")
+    return {
+        "name": word(one.get("name"))[:40] or f"{kind.capitalize()} {number}", "kind": kind, "from": _end(one, "from"), "to": _end(one, "to"),
+        "stiff": 0.0 if kind == "cord" else _number(one, "stiff", 1e-6, STRONGEST, None), "rest": None if one.get("rest") is None else _number(one, "rest", 0.01, FARTHEST_MM, None), "damping": _number(one, "damping", 0, STRONGEST, 0.0),
+    }  # fmt: skip
+
+
+def _magnet(one: dict[str, Any], number: int) -> dict[str, Any]:
+    return {"name": word(one.get("name"))[:40] or f"Magnet {number}", "from": _end(one, "from"), "to": _end(one, "to"), "pull": _number(one, "pull", 0.001, STRONGEST, None), "reach": _number(one, "reach", 0.1, 500, 2.0)}
+
+
+def _air(said: Any) -> dict[str, Any] | None:
+    if said in (None, False):
+        return None
+    if said is True:
+        said = {}
+    if not isinstance(said, dict):
+        raise odd("air is true for still air that brakes what moves, or {wind: [x, y, z]} in metres per second.")
+    return {"wind": point(said.get("wind") or [0, 0, 0], "wind", 100)}
+
+
+def _water(said: Any) -> dict[str, Any] | None:
+    if said in (None, False):
+        return None
+    if not isinstance(said, dict):
+        raise odd("water is {level}: how high it stands, in mm.")
+    return {"level": _number(said, "level", -FARTHEST_MM, FARTHEST_MM, None), "density": _number(said, "density", 100, 20000, 1000.0)}
 
 
 def _push(one: dict[str, Any], seconds: float) -> dict[str, Any]:
@@ -109,7 +160,14 @@ def _push(one: dict[str, Any], seconds: float) -> dict[str, Any]:
 
 
 def _want(one: dict[str, Any]) -> dict[str, Any]:
-    kind = _one_of(one, "kind", ("ends_in", "reaches", "stays_upright", "softly"), None)
+    kind = _one_of(one, "kind", ("ends_in", "reaches", "stays_upright", "softly", "base_reaches", "floats"), None)
+    if kind == "base_reaches":
+        said = one.get("at")
+        if not isinstance(said, list) or len(said) != 2 or not all(is_number(side) and abs(side) <= FARTHEST_MM for side in said):
+            raise odd("base_reaches needs at: [x, y] in mm from where the base begins.")
+        return {"kind": kind, "at": [float(side) for side in said], "within": _number(one, "within", 0.1, FARTHEST_MM, 30.0)}
+    if kind == "floats":
+        return {"kind": kind, "thing": _name(one, "thing")}
     if kind == "ends_in":
         low, high = point(one.get("low"), "low"), point(one.get("high"), "high")
         if any(b <= a for a, b in zip(low, high, strict=True)):
