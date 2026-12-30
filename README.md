@@ -104,6 +104,7 @@ Some things that came out of it:
 | Describe it and get it in 3D | ✅ | ✅ |
 | Start from a photo or a sketch | ✅ | ✅ |
 | Change it by talking, or by pointing at a spot | ✅ | ✅ |
+| [Draw on the view](docs/marks.md) to show what you mean | ✅ | ✅ |
 | Set exact sizes, go back to any version | ✅ | ✅ |
 | Many parts that fit together and move | ✅ | ✅ |
 | Pull it apart, cut it open | ✅ | ✅ |

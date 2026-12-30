@@ -829,6 +829,13 @@ def test_the_buttons_that_an_ai_names_are_on_the_page() -> None:
     assert len(shapes) == 3 and re.findall(r"\d+:\d+", told) == shapes
 
 
+def test_an_ai_knows_the_marked_view_by_the_name_that_the_page_gives_it() -> None:
+    """Somebody draws on the view, and the page sends a picture of it. Only its name says to an AI what the lines are."""
+
+    name = re.search(r'^export const MARKED = "(.+)\.png";', (ROOT / "web/src/viewer/marks.ts").read_text(encoding="utf-8"), re.M)
+    assert name and f"A picture named “{name[1]}” is their own view" in INSTRUCTIONS.read_text(encoding="utf-8")
+
+
 def test_an_ai_knows_what_is_planned_from_the_readme() -> None:
     """The same list in the same order, and explained in no other words."""
 

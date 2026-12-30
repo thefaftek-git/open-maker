@@ -17,6 +17,7 @@ import { AreaBox } from "./AreaProbe";
 import { CutAway, CutHandle, SeesAll } from "./Cut";
 import { planeOf, type CutThrough } from "./cutting";
 import { Held } from "./Held";
+import { Moves } from "./Mark";
 import { Turned } from "./Turned";
 import { useMovingGeometry } from "../live/useMovingGeometry";
 import { DRAWN_OVER } from "./Pointer";
@@ -58,6 +59,8 @@ export interface ViewProps {
   onCut: (cut: CutThrough) => void;
   /** Somebody turned it or went nearer. */
   onTurned: () => void;
+  /** The view is another one now, whoever moved it. Lines that a hand drew on it no longer fit. */
+  onMoved?: (() => void) | undefined;
   dimmed: boolean;
   area: AreaSelection | null;
   surface: RefObject<Mesh | null>;
@@ -312,7 +315,7 @@ const Shade = memo(function Shade({ dark, faint, colour, reach, ground, floor, m
   return <ContactShadows name={SHADE} frames={moves ? Infinity : 1} position={[0, floor - 0.1, 0]} opacity={(dark ? 0.6 : 0.34) * (faint ? 0.35 : 1)} scale={ground} blur={(2.2 * reach * 5) / ground} color={colour} far={Math.max(10, ground / 5)} resolution={512} />;
 });
 
-export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null, wired = null, sketch = null }: ViewProps) {
+export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, onMoved, dimmed, area, surface, canvas, choosing, parts = null, moved = null, children, balance, stress = null, trial = null, wired = null, sketch = null }: ViewProps) {
   const { own, geometry } = useMovingGeometry(built);
   const still = useReducedMotion();
   const dark = useDark();
@@ -364,6 +367,7 @@ export function View({ built, colour, room, look, sizes, cut, onCut, onTurned, d
         <Turned onTurned={onTurned} />
         <OrbitControls makeDefault enabled={!choosing} enableDamping={false} maxDistance={wide * 14} />
         <Camera of={built?.kind ?? ""} geometry={geometry} room={room} look={look} still={still} stands={moved?.away ?? (sizes ? STEP : 1)} spread={spread} near={stress} sees={sees} />
+        {onMoved ? <Moves onMoved={onMoved} /> : null}
       </Canvas>
     </Held>
   );

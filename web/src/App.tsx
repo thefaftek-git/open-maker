@@ -43,6 +43,7 @@ import { useOutside } from "./outside";
 import { useFolding } from "./lib/folding";
 import { useInUse } from "./inuse/useInUse";
 import { Stage } from "./viewer/Stage";
+import { bringMarked, shownWith, useMarks } from "./viewer/marks";
 import type { Room } from "./viewer/View";
 import { useWaits } from "./waits";
 import { Without3D } from "./Without3D";
@@ -88,6 +89,7 @@ export function App() {
   const [into, setInto] = useState<Where | null>(null); // the folder for the next new design, when it isn't the first one
   const brought = useBrought(health?.takes, design?.id ?? null);
   const files = useRef<HTMLInputElement>(null);
+  const marks = useMarks(design?.id ?? null, (file) => brought.add([file])); // lines drawn on the view. When it moves they are kept as a picture in the box
   const colour = useColours(design, designs, version?.mesh.parts);
   const ai = health?.ais.find((one) => one.chosen) ?? null;
   const built = useMemo<BuiltRevision | null>(() => (version ? { kind: version.design, revision: `${version.design}/${version.number}`, mesh: version.mesh, of: version } : null), [version]);
@@ -147,7 +149,18 @@ export function App() {
     setReads(read ? Math.max(share, MOST) : null);
     setFolded({ adjust: which !== "adjust", chat: which !== "chat" });
   };
+  /** The view with the lines on it becomes one more file in the box. Says whether that went well. */
+  const marked = async () => {
+    try {
+      await bringMarked(marks, brought);
+      return true;
+    } catch (error) {
+      maker.tell(said(error));
+      return false;
+    }
+  };
   const send = async (message: string) => {
+    if (marks.lines.length && !(await marked())) return false; // before the box is put away: on a phone that moves the view
     setFolded((is) => (phone && health?.left?.share !== 0 ? AWAY : { ...is, chat: false })); // the box says when nothing is left
     setSpot(null);
     const cards = brought.take();
@@ -206,6 +219,9 @@ export function App() {
   };
   const gone = health ? !health.designs.there : false;
   const waits = useWaits({ now, ready: usable(ai), brought, designs, onOpen: open, onSend: (text, cards) => maker.send(text, null, cards), onBehind: maker.catchUp });
+  // A message that waits takes the lines with it as well.
+  const add = waits.onAdd;
+  const waiting = add && marks.lines.length ? { ...waits, onAdd: (text: string) => void marked().then((went) => (went ? add(text) : giveBack(`box:${design?.id ?? "new"}`, text))) } : waits;
   const busy = now.working || now.drawing || waits.going || Boolean(designs?.some((one) => one.busy));
   const relaunches = useRelaunch(health, busy, () => void maker.refresh());
   const outside = useOutside({
@@ -222,7 +238,8 @@ export function App() {
       return (await maker.open(one)) !== null;
     },
   });
-  useStepKeys(undo, redo, place === "make" && part === null && panel === null);
+  // With the pen in the hand the keys take back the last line, and not the last step.
+  useStepKeys(marks.on ? marks.undo : undo, marks.on ? undefined : redo, place === "make" && part === null && panel === null);
   const open3d = place === "make" && making && width - room.left - room.right > NARROW;
   useEffect(() => announce(doingOf(now), open3d), [now, open3d]);
   const example = (name: string) => {
@@ -309,7 +326,7 @@ export function App() {
       onSpot={setSpot}
       onSettings={() => settings()}
       onSend={send}
-      waits={waits}
+      waits={waiting}
       onStop={() => maker.stop()}
       onAnswer={maker.answer}
       onShow={(number) => void maker.show(number)}
@@ -336,7 +353,7 @@ export function App() {
   const viewing = (
     <div className="view">
       <Without3D>
-        <Stage built={built} sketch={now.working ? now.sketch : null} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
+        <Stage built={built} sketch={now.working ? now.sketch : null} marks={usable(ai) ? marks : undefined} version={version?.number ?? null} colour={colour} room={room} dimmed={now.drawing} area={here} onArea={usable(ai) && !now.working ? setSpot : undefined} facings={health?.facings ?? NO_FACINGS} rests={!resting} seen={seen} unsaved={adjust ? null : unsaved} colouring={colouring} more={inUse.button} onAsk={now.working || now.drawing ? undefined : onAsk} forSteps={{ title: design?.title ?? "", filament: (part) => design?.dressed?.[part] ?? design?.filament, onAsk }} />
         {inUse.scene}
       </Without3D>
       {open3d && !(away && (now.working || talk.at(-1)?.trouble)) ? <Words style={{ left: room.left, right: room.right }} /> : null}
@@ -388,7 +405,7 @@ export function App() {
   ) : undefined;
 
   return (
-    <AroundTheBox value={{ brought, commands, designs: designs?.filter((one) => one.id !== design?.id && one.versions > 0 && !one.archived) ?? [], onFiles: () => files.current?.click(), onPlugins: () => setPlace("plugins"), onSwitched: () => void maker.refresh() }}>
+    <AroundTheBox value={{ brought: shownWith(brought, marks), commands, designs: designs?.filter((one) => one.id !== design?.id && one.versions > 0 && !one.archived) ?? [], onFiles: () => files.current?.click(), onPlugins: () => setPlace("plugins"), onSwitched: () => void maker.refresh() }}>
     <Window
       shell={shell}
       under={part !== null}
