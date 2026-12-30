@@ -305,6 +305,7 @@ class Box:
         self.root = Path(self._folder.name).resolve()
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
+        self.exact = self.root / "drawn.real"  # what the program drew itself, as exactly as the parts of a STEP file are kept
         self._draws = ""  # the program that it draws again and again
         self._real = False  # it draws with parts of a STEP file
         try:
@@ -335,11 +336,11 @@ class Box:
     def waits(self) -> bool:
         return self._process.poll() is None
 
-    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "", files: Mapping[str, Path] | None = None) -> dict[str, Any]:
-        """What the runner says about it. The shape lies in ``stl`` then, and with a ``step_name`` also in ``step``."""
+    def draw(self, code: str, params: dict[str, float], stopped: Callable[[], bool] = lambda: False, step_name: str = "", files: Mapping[str, Path] | None = None, exact: bool = False) -> dict[str, Any]:
+        """What the runner says about it. The shape lies in ``stl`` then, with a ``step_name`` also in ``step``, and with ``exact`` what was drawn lies in ``exact``."""
 
         self._loaded(stopped)
-        self._hand_over(code, params, files, **({"step": str(self.step), "name": step_name} if step_name else {}))
+        self._hand_over(code, params, files, **({"step": str(self.step), "name": step_name} if step_name else {}), **({"exact": str(self.exact)} if exact else {}))
         with contextlib.suppress(BrokenPipeError):
             self._process.stdin.close()  # type: ignore[union-attr]  # the end of its input is what the runner waits for
         until = time.monotonic() + self._seconds

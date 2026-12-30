@@ -42,7 +42,7 @@ export function useTrials(built: BuiltRevision | null, parts: Parts | null, rest
   const [chosen, setChosen] = useState<{ kind: string; id: number | null } | null>(null);
   const [came, setCame] = useState<{ run: Run; trial: Trial; trouble: string } | null>(null);
   const still = useReducedMotion();
-  const list = parts?.list.some((part) => part.colours?.length) ? parts.list : null;
+  const list = parts?.list.length ? parts.list : null;
   const revision = list && built ? built.revision : null;
   const mesh = built?.mesh;
   const open = revision !== null && openIn === built?.kind;

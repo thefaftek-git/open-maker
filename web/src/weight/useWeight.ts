@@ -18,11 +18,11 @@ export interface Weight {
   balance: Vector3 | null;
 }
 
-/** What a design out of a STEP file weighs, or `null` for one that isn't. `rests`: an AI is at work, and may be saying the materials. */
+/** What a design of several parts weighs, or `null` for one in one piece. `rests`: an AI is at work, and may be saying the materials. */
 export function useWeight(built: BuiltRevision | null, parts: Parts | null, rests: boolean): Weight | null {
   const [openIn, setOpenIn] = useState<string | null>(null); // the design, so that another one doesn't begin with it
   const [found, setFound] = useState<{ revision: string; weights: Weights | null; trouble: string } | null>(null);
-  const machine = parts?.list.some((part) => part.colours?.length) ?? false;
+  const machine = (parts?.list.length ?? 0) > 0;
   const revision = machine && built ? built.revision : null;
   const open = revision !== null && openIn === built?.kind;
   useEffect(() => {
@@ -33,7 +33,7 @@ export function useWeight(built: BuiltRevision | null, parts: Parts | null, rest
   }, [revision, rests]);
   if (!parts || !built || !machine) return null;
   const weights = found?.revision === revision ? found.weights : null;
-  const fits = weights !== null && weights.parts.length === parts.list.length;
+  const fits = weights !== null && Array.isArray(weights.parts) && weights.parts.length === parts.list.length;
   return {
     open, weights,
     show: (yes) => setOpenIn(yes ? built.kind : null),

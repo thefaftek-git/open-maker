@@ -112,8 +112,8 @@ Some things that came out of it:
 | Steps for putting it together, with the wiring and a shopping list | ✅ | ✅ |
 | Push it and see if it falls over | ✅ | ✅ |
 | What a machine weighs, and where it balances | ✅ | ✅ |
-| Stress test | ✅ | ✅, for parts out of a STEP file |
-| Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅, for machines out of a STEP file |
+| Stress test | ✅ | ✅ |
+| Try it with physics: motors, weight, a ball that rolls through | ✅ | ✅, for rigid parts |
 | [A rough picture within seconds](docs/sketch.md), while the AI works on the real one | ✅ | ✅ |
 | [Work it out](docs/sums.md): sliders for the numbers behind a design, like how strong a motor has to be | ✅ | ✅ |
 | [Go through what could hurt somebody](docs/safety.md) | ✅ | ✅, a first look and no approval |

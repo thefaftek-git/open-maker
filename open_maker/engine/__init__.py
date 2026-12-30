@@ -73,6 +73,9 @@ class Engine(Protocol):
     def step(self, program: Any, sizes: Any, name: str, files: Files = no_files) -> bytes:
         """The same shape once more, as a STEP file. ``name`` stands in it, in plain letters."""
 
+    def exact(self, program: Any, sizes: Any, files: Files = no_files) -> bytes:
+        """The same shape once more, kept as exactly as the parts of a STEP file are: each named part that the program drew itself, by the number of its place from 1."""
+
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, files: Files = no_files) -> Rough | None:
         """The same shape sooner and less finely, while somebody moves a slider. It is looked at and never kept.
 

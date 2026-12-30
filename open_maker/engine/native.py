@@ -58,6 +58,16 @@ class Native:
             raise MakerError(422, "no_step", "This shape could not be saved as a STEP file. The STL and the 3MF are there.")
         return step
 
+    def exact(self, program: Any, sizes: Any, files: Files = no_files) -> bytes:
+        code, _schema, values = _asked(program, sizes)
+        its = {name: files(name) for name in taken_in(code)}
+        with self._boxes.one() as box:
+            _drawn(box, code, values, never, "", its, exact=True)
+            content = left_in_the_box(box.exact, b"PK")
+        if content is None:
+            raise MakerError(422, "no_exact", "The exact shape of what was drawn could not be kept.")
+        return content
+
     def rough(self, program: Any, sizes: dict[str, Any], newer: Callable[[], bool] = never, files: Files = no_files) -> Rough | None:
         code, _schema, values = _asked(program, sizes)
         return self._live.draw(code, values, newer, {name: files(name) for name in taken_in(code)})
@@ -96,8 +106,8 @@ def _asked(program: Any, sizes: Any) -> tuple[str, dict[str, Any], dict[str, flo
     return code, schema, params_for(schema, {**usual, **sizes}) if isinstance(sizes, dict) else usual
 
 
-def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "", files: dict[str, Path] | None = None) -> dict[str, Any]:
-    said = box.draw(code, values, stopped, step_name, files)
+def _drawn(box: Box, code: str, values: dict[str, float], stopped: Callable[[], bool], step_name: str = "", files: dict[str, Path] | None = None, exact: bool = False) -> dict[str, Any]:
+    said = box.draw(code, values, stopped, step_name, files, exact)
     if not said.get("ok"):
         what = said.get("exception") if isinstance(said.get("exception"), str) else "Error"
         where = said.get("traceback") if isinstance(said.get("traceback"), str) else ""

@@ -537,7 +537,7 @@ class Turn:
         version = self._shown()
         self.line("Testing how it stands the load", "now")
         try:
-            says, line = stress_tool.use(self.designs, self.design, version, given)
+            says, line = stress_tool.use(self.designs, self.design, version, given, self.engine)
         except MakerError as exc:  # no failed attempt at drawing
             return Answer(str(exc), failed=True)
         self.line(line, "done")

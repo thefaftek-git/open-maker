@@ -411,6 +411,50 @@ def _files(given: dict):  # noqa: ANN202
     return FILES_HERE["files"]
 
 
+def _keep_drawn(given, path: str) -> None:  # noqa: ANN001
+    """What the program drew itself, kept as exactly as the parts of a STEP file are (``box_reading/exact.py``): for whoever loads a part.
+
+    Each named part has the number of its place in the program, from 1. One that is made of parts of a STEP file is left out: those lie
+    with their file. A design in one piece is part 1.
+    """
+
+    import io
+    import zipfile
+
+    import numpy as np
+    from OCP.BinTools import BinTools
+    from OCP.BRepTools import BRepTools
+
+    sys.path.append(str(Path(__file__).resolve().parent))
+    import reshape
+
+    named = [(name, one["shape"] if isinstance(one, dict) else one) for name, one in given.items()] if isinstance(given, dict) else [("", given)]
+    about, clouds, around, shapes = [], [], [], []
+    for number, (name, one) in enumerate(named, 1):
+        if _with_real_ones(one):
+            continue
+        shape = _solid(one, f'The part "{name}" must be').wrapped
+        points, corners = reshape.mesh(shape)
+        solids, volume, valid = reshape.weighed(shape)
+        rounds = [[each.hole, round(each.d, 4), np.round(each.at, 5).tolist(), np.round(each.along, 9).tolist(), round(each.long, 4)] for each in sorted(reshape.rounds(shape), key=lambda each: -each.d * each.long)[:200]]
+        about.append({"part": number, "name": str(name), "points": len(points), "corners": len(corners), "low": points.min(axis=0).tolist(), "high": points.max(axis=0).tolist(), "solids": solids, "mm3": volume, "valid": valid, "rounds": rounds})
+        clouds.append(points)
+        around.append(corners)
+        shapes.append((number, shape))
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as packed:
+        packed.writestr("index.json", json.dumps({"format": 1, "parts": about, "places": []}, ensure_ascii=False))
+        for name, each, kind in (("points", clouds, "<f4"), ("corners", around, "<i4")):
+            with io.BytesIO() as written:
+                np.save(written, (np.concatenate(each) if each else np.zeros((0, 3))).astype(kind), allow_pickle=False)
+                packed.writestr(f"{name}.npy", written.getvalue())
+        alone = Path(path).with_name("shape")
+        for number, shape in shapes:
+            BRepTools.Clean_s(shape)
+            BinTools.Write_s(shape, str(alone))
+            packed.write(alone, f"shapes/{number}.bin")
+        alone.unlink(missing_ok=True)
+
+
 def _outlines(given: dict):  # noqa: ANN202
     """What ``outline`` is in the program: the shapes of flat drawings."""
 
@@ -445,6 +489,9 @@ def main(argv: list[str], sizes: dict | None = None) -> int:
             given = {"Whole": given}
         if isinstance(given, dict):
             given = {name: _drawn_cord(one) for name, one in given.items()}
+        if sizes is None and request.get("exact"):
+            _keep_drawn(given, request["exact"])
+        if isinstance(given, dict):
             parts = _export_parts(given, output, sizes is not None)
         elif not _export(_solid(given), output, sizes is not None):
             raise ValueError("build123d could not write the STL")

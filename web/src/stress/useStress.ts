@@ -30,13 +30,13 @@ export interface Stress {
   unseen: string;
 }
 
-/** The stress tests of a design out of a STEP file, or `null` for one that isn't. `rests`: an AI is at work, and may be making new ones. */
+/** The stress tests of a design of several parts, or `null` for one in one piece. `rests`: an AI is at work, and may be making new ones. */
 export function useStress(built: BuiltRevision | null, parts: Parts | null, rests: boolean): Stress | null {
   const [openIn, setOpenIn] = useState<string | null>(null); // the design, so that another one doesn't begin with it
   const [found, setFound] = useState<{ revision: string; said: Tests | null; trouble: string } | null>(null);
   const [chosen, setChosen] = useState<{ kind: string; id: number | null } | null>(null);
   const [drawn, setDrawn] = useState<{ revision: string; test: Test; shown: Shown | null; trouble: string } | null>(null);
-  const many = parts?.list.some((part) => part.colours?.length) ? parts.list.length : 0;
+  const many = parts?.list.length ?? 0;
   const revision = many && built ? built.revision : null;
   const open = revision !== null && openIn === built?.kind;
   const asks = open ? revision : null;

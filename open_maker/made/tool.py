@@ -13,7 +13,7 @@ from .weigh import names, open_ones, weighed
 
 TOOL: dict[str, Any] = {
     "name": "materials",
-    "description": "Say what the parts of the shown version are made of and what bought ones weigh, for its weight and balance point and for the files to cut it from. Meant for machines out of STEP files. It replaces what was said before, so give all rows. A later row counts more than one before it. Without made_of it says what is still missing.",
+    "description": "Say what the parts of the shown version are made of and what bought ones weigh, for its weight and balance point and for the files to cut it from. For machines out of STEP files, and for designs of several named parts that you drew. It replaces what was said before, so give all rows. A later row counts more than one before it. Without made_of it says what is still missing.",
     "input_schema": {
         "type": "object",
         "additionalProperties": False,

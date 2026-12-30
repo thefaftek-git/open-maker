@@ -102,8 +102,9 @@ describe("what it weighs", () => {
     await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
   });
 
-  it("is nothing for a design that one prints", () => {
+  it("is there for parts that the program drew itself, and nothing for a design in one piece", () => {
     const printed = { list: ARM.map((one) => ({ ...one, colours: [] })), bent: [0, 0, 0] } as unknown as Parts;
-    expect(renderHook(() => useWeight(built, printed, false)).result.current).toBeNull();
+    expect(renderHook(() => useWeight(built, printed, false)).result.current).not.toBeNull();
+    expect(renderHook(() => useWeight(built, null, false)).result.current).toBeNull();
   });
 });

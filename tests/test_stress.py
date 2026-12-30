@@ -184,3 +184,85 @@ def test_how_strong_a_material_is() -> None:
     assert strength("6061-T6 aluminum") == (68_900, 0.33, 276, "") and strength("Polycarbonate") == (2_300, 0.37, 60, "")
     assert "T6 was taken" in (strength("6061 aluminum") or (0, 0, 0, ""))[3] and (strength("5052-H34") or (0, 0, 0, "x"))[3] == ""
     assert strength("plywood") is None and strength("aluminum") is None and strength("carbon fiber") is None  # of the last two nobody can say it without more words
+
+
+# What a program drew itself
+
+PLA = 3_300.0
+DRAWN = """from build123d import *
+PARAMS = {"thick": {"value": 5, "min": 3, "max": 9, "step": 1, "label": "Thickness"}}
+
+
+def build(p):
+    low = (Align.MIN, Align.MIN, Align.MIN)
+    return {"Hook": Box(100, 10, p["thick"], align=low), "Base": Pos(0, 50, 0) * Box(40, 40, 4, align=low), "Pair": Pos(0, 200, 0) * Compound([Box(5, 5, 5), Pos(20, 0, 0) * Box(5, 5, 5)])}
+"""
+IN_ONE = """from build123d import *
+PARAMS = {"long": {"value": 100, "min": 50, "max": 200, "step": 10, "label": "Length"}}
+
+
+def build(p):
+    return Box(p["long"], 10, 5, align=(Align.MIN, Align.MIN, Align.MIN))
+"""
+BENT = {"holds": [{"at": [0, 5, 2.5], "hole": False, "kind": "fixed"}], "loads": [{"at": [100, 5, 2.5], "hole": False, "force": [0, 0, -5]}]}
+
+
+@pytest.fixture(scope="module")
+def drawn(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Designs, Native, Design, Version, Design, Version]]:
+    designs = Designs(tmp_path_factory.mktemp("drawn") / "designs", b"k" * 32)
+    engine = Native()
+    try:
+        several, single = designs.new("Hooks"), designs.new("Bar")
+        first = designs.add(several, engine.draw(DRAWN, None), "x")
+        second = designs.add(single, engine.draw(IN_ONE, None), "x")
+        yield designs, engine, several, first, single, second
+    finally:
+        engine.close()
+
+
+def bends(e: float, force: float = 5) -> float:
+    return force * 100**3 / (3 * e * (10 * 5**3 / 12)) + 1.2 * force * 100 / (e / 2.7 * 50)
+
+
+@needs_box
+def test_a_part_that_the_program_drew_bends_as_the_textbook_says(drawn: tuple[Designs, Native, Design, Version, Design, Version]) -> None:
+    designs, engine, design, version, *_ = drawn
+    found = work.test(designs, design, version, read({**SAID, "part": "hook", "material": "PLA", **BENT}), engine)
+    assert found["part"] == "Hook" and found["whose"] == 0 and found["material"] == "PLA" and not found["sure"]
+    assert found["moves_mm"] == pytest.approx(bends(PLA), rel=0.03) and found["largest_mpa"] == pytest.approx(5 * 100 * 2.5 / (10 * 5**3 / 12), rel=0.08)
+    assert any("weaker between its layers" in note for note in found["notes"])
+    assert (version.folder / work.DRAWN).read_bytes().startswith(b"PK")
+    again = work.test(designs, design, version, read({**SAID, "title": "Once more", "part": "Hook", "material": "PLA", **BENT}))  # the shapes are there, so nothing is drawn
+    assert again["moves_mm"] == pytest.approx(found["moves_mm"], rel=1e-6)
+
+
+@needs_box
+def test_the_material_that_was_said_for_a_drawn_part_counts(drawn: tuple[Designs, Native, Design, Version, Design, Version]) -> None:
+    designs, engine, design, version, *_ = drawn
+    materials.keep(designs, design, version.number, [{"parts": ["Hook"], "material": "6061-T6 aluminum", "g_cm3": 2.7, "grams": None, "together": None, "how": "bar", "sure": True, "from": ""}])
+    found = work.test(designs, design, version, read({**SAID, "title": "Of metal", "part": "Hook", **BENT}), engine)
+    assert found["material"] == "6061-T6 aluminum" and found["sure"] and found["moves_mm"] == pytest.approx(bends(E), rel=0.03)
+    assert not any("layers" in note for note in found["notes"])
+
+
+@needs_box
+def test_a_design_in_one_piece_is_its_only_part(drawn: tuple[Designs, Native, Design, Version, Design, Version]) -> None:
+    designs, engine, *_, design, version = drawn
+    found = work.test(designs, design, version, read({**SAID, "part": "Bar", "material": "PETG", **BENT}), engine)
+    assert found["part"] == "Bar" and found["whose"] == 0 and found["moves_mm"] == pytest.approx(bends(2_000), rel=0.03)
+    says, line = tool.use(designs, design, version, {**SAID, "title": "Told", "part": "the bar", "material": "PETG", **BENT}, engine)
+    assert "Material: PETG, assumed." in says and line.startswith("Tested “Told”")
+
+
+@needs_box
+def test_what_can_not_be_tested_of_a_drawn_design_is_said(drawn: tuple[Designs, Native, Design, Version, Design, Version], tmp_path: Path) -> None:
+    designs, engine, design, version, single, second = drawn
+    with pytest.raises(MakerError, match="several bodies"):
+        work.test(designs, design, version, read({**SAID, "part": "Pair", "material": "PLA", "loads": [{"at": [0, 200, 2.5], "hole": False, "force": [0, 0, -1]}]}), engine)
+    with pytest.raises(MakerError, match="No part here is called “Hok”. Close to it: Hook"):
+        work.test(designs, design, version, read({**SAID, "part": "Hok", "material": "PLA", **BENT}), engine)
+    with pytest.raises(MakerError, match="doesn't know how strong this part is"):
+        work.test(designs, design, version, read({**SAID, "part": "Base", "holds": [{"at": [0, 70, 2], "hole": False, "kind": "fixed"}], "loads": [{"at": [40, 70, 2], "hole": False, "force": [0, 0, -1]}]}), engine)
+    (second.folder / work.DRAWN).unlink(missing_ok=True)
+    with pytest.raises(MakerError, match="can't be drawn once more"):
+        work.test(designs, single, second, read({**SAID, "part": "Bar", "material": "PLA", **BENT}))

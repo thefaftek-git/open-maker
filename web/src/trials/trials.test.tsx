@@ -430,9 +430,10 @@ describe("what is asked for", () => {
     expect([result.current!.ready, result.current!.parts]).toEqual([false, some]);
   });
 
-  it("is nothing for a design that one prints", () => {
+  it("is there for parts that the program drew itself, and nothing for a design in one piece", () => {
     const printed = parts(ARM.map((one) => ({ ...one, colours: [] })));
-    expect(renderHook(() => useTrials(built, printed, false)).result.current).toBeNull();
+    expect(renderHook(() => useTrials(built, printed, false)).result.current).not.toBeNull();
+    expect(renderHook(() => useTrials(built, null, false)).result.current).toBeNull();
   });
 });
 

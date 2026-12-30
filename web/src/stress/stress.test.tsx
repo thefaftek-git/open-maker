@@ -259,8 +259,9 @@ describe("what is asked for", () => {
     await waitFor(() => expect(result.current!.unseen).toContain("isn’t there any more"));
   });
 
-  it("is nothing for a design that one prints", () => {
-    expect(renderHook(() => useStress(built, parts(ARM.map((one) => ({ ...one, colours: [] }))), false)).result.current).toBeNull();
+  it("is there for parts that the program drew itself, and nothing for a design in one piece", () => {
+    expect(renderHook(() => useStress(built, parts(ARM.map((one) => ({ ...one, colours: [] }))), false)).result.current).not.toBeNull();
+    expect(renderHook(() => useStress(built, null, false)).result.current).toBeNull();
   });
 });
 

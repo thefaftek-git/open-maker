@@ -298,3 +298,37 @@ def test_shapes_out_of_the_box_are_read_with_care() -> None:
     for bad in ({"hull-a": points, "ends-a": np.array([4, 9])}, {"hull-a": points * np.nan, "ends-a": np.array([8])}, {"hull-a": points, "ends-a": np.array([1, 8])}, {"hull-a": points[:, :2], "ends-a": np.array([8])}):
         with pytest.raises(ValueError, match="hull-a"):
             kept.read_hulls(file(**bad))
+
+
+# A machine that a program drew itself
+
+DRAWN = '''from build123d import *
+PARAMS = {"long": {"value": 400, "min": 200, "max": 600, "step": 50, "label": "Arm"}}
+
+
+def build(p):
+    return {
+        "Base": Pos(-150, 0, 5) * Box(200, 100, 10),
+        "Arm": {"shape": Pos(p["long"] / 2, 0, 300) * Box(p["long"], 20, 20), "on": "Base", "bends": {"label": "Lift", "round": [(0, 0, 300), (0, -1, 300)], "from": -90, "to": 90}},
+    }
+'''
+
+
+@pytest.fixture(scope="module")
+def drawn_machine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Machine]:
+    designs = Designs(tmp_path_factory.mktemp("drawn-machine") / "designs", b"k" * 32)
+    design = designs.new("Arm")
+    engine = Native()
+    try:
+        version = designs.add(design, engine.draw(DRAWN, None), "x")
+    finally:
+        engine.close()
+    materials.keep(designs, design, 1, [{"parts": ["*"], "material": "6061-T6 aluminum", "g_cm3": 2.7, "grams": None, "together": None, "how": "bar", "sure": True, "from": ""}])
+    yield designs, design, version
+
+
+@needs_box
+def test_a_drawn_machine_is_tried_like_one_out_of_a_file(drawn_machine: Machine) -> None:
+    found = run(drawn_machine, drives=[{"joint": "Lift", "to": [[0, 0], [1, 0]]}], wants=[{"kind": "reaches", "joint": "Arm", "at": 0, "within": 0.1}])
+    drive = found["drives"][0]
+    assert drive["peak"] == pytest.approx(ARM_KG * G * 0.2, rel=0.02) and drive["reached"] and found["verdict"] == "works"

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import difflib
 import time
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ..brought import files_of
-from ..designs import Design, Designs, Version
-from ..engine import strain
+from ..designs import Design, Designs, Version, is_link, write
+from ..engine import Engine, strain
 from ..engine.errors import MakerError
 from ..engine.strain import Reckoned
 from ..made.known import strength
@@ -20,16 +21,27 @@ from .kept import keep
 ENOUGH = 2.0  # so many times the load it has to take before this says that it holds: loads are guesses, and shocks are larger
 SETTLED = 0.15  # so much the largest stress may still change with finer pieces
 BENDS_FAR = 0.5  # of its own thickness. Beyond that a plate gets stiffer than is reckoned here, and a strut softer
+DRAWN = "drawn.real"  # beside a version: what its program drew itself, as exactly as the parts of a STEP file are kept
+PRINTED = ("pla", "petg", "abs", "asa", "nylon", "tpu", "resin", "onyx")  # of which drawn parts are mostly printed
+AS_IT_IS = np.eye(4)[:3]
 
 
-def test(designs: Designs, design: Design, version: Version, asked: dict[str, Any]) -> dict[str, Any]:
+def test(designs: Designs, design: Design, version: Version, asked: dict[str, Any], engine: Engine | None = None) -> dict[str, Any]:
+    """``engine``: draws the version once more when the part is one that its program drew itself, to have its exact shape."""
+
     begun = time.monotonic()
     found = weighed(design, version, designs.triangles(design, version))
     points = [asked["between"]["a"], asked["between"]["b"]] if "between" in asked else [one["at"] for one in (*asked["holds"], *asked["loads"])]
-    whose, run, at, others = _piece(found, asked["part"], np.array(points))
+    drawn = _drawn(found, version, asked["part"])
+    if drawn is None:
+        whose, run, at, others = _piece(found, asked["part"], np.array(points))
+        shapes = files_of(design)(run["file"])
+    else:
+        whose, run, at, others = drawn, {"part": drawn + 1, "name": found.parts[drawn].name if found.parts else design.title}, AS_IT_IS, 0
+        shapes = _exact(design, version, engine)
     material, sure, (e, nu, allowed, taken) = _material(asked, found, whose, run)
     job = {"part": run["part"], "e_mpa": e, "nu": nu, "bows": True, **_places(asked, at)}
-    reckoned = strain.reckon(files_of(design)(run["file"]), job)
+    reckoned = strain.reckon(shapes, job)
     turn, shift = at[:, :3], at[:, 3]
     corners, moved = reckoned.corners @ turn.T + shift, reckoned.moved @ turn.T
     forces = [np.array(one["force"]) for one in _drawn_loads(asked)]
@@ -41,7 +53,7 @@ def test(designs: Designs, design: Design, version: Version, asked: dict[str, An
         notes.append("When it bows aside isn't quite settled, so take that number as rough.")
     if reckoned.numbers["moves_mm"] > BENDS_FAR * reckoned.numbers["thick_mm"]:
         notes.append(f"It moves by {reckoned.numbers['moves_mm']:.2g} mm, much for something about {reckoned.numbers['thick_mm']:.2g} mm thick. This only reckons with small movements, so the numbers are rough.")
-    if _printed(found, whose, run):
+    if _printed(found, whose, run) or (drawn is not None and any(word in material.casefold() for word in PRINTED)):
         notes.append("A print is weaker between its layers than the material itself. Count on half, or less.")
     if others:
         notes.append(f"There are {others + 1} of these. The one nearest to the places that were named was tested.")
@@ -90,6 +102,31 @@ def _largest(found: Reckoned) -> tuple[float, list[str]]:
     return top, []
 
 
+def _drawn(found: Weighed, version: Version, name: str) -> int | None:
+    """Which named part of the design this is, if its program drew it itself. A design in one piece is its only part, whatever it is called."""
+
+    if not version.parts:
+        return 0
+    plain = " ".join(name.split()).casefold()
+    for whose, part in enumerate(found.parts):
+        if part.name.casefold() == plain and not any("file" in run for run in part.real):
+            return whose
+    return None
+
+
+def _exact(design: Design, version: Version, engine: Engine | None) -> Path:
+    """Where the exact shapes of what this version's program drew lie. They are made the first time somebody tests one, and kept beside the version."""
+
+    kept = version.folder / DRAWN
+    if is_link(kept):
+        raise MakerError(409, "a_link", "The exact shapes of this version are a link that leads somewhere else.")
+    if not kept.is_file():
+        if engine is None or not version.ours:
+            raise MakerError(422, "bad_test", "The exact shape of this part isn't there, and this version can't be drawn once more to have it. Draw the design anew, and test that.")
+        write(kept, engine.exact(version.code, version.sizes, files_of(design)))
+    return kept
+
+
 def _piece(found: Weighed, name: str, points: np.ndarray) -> tuple[int, dict[str, Any], np.ndarray, int]:
     """The part of a STEP file with this name that lies nearest to these points: whose it is, its row, and where it lies."""
 
@@ -97,6 +134,7 @@ def _piece(found: Weighed, name: str, points: np.ndarray) -> tuple[int, dict[str
     known = []
     for whose, part in enumerate(found.parts):
         start = 0
+        known.append(part.name)
         for run in part.real:
             count = run["triangles"]
             corners, start = part.triangles[start : start + count], start + count
@@ -113,7 +151,7 @@ def _piece(found: Weighed, name: str, points: np.ndarray) -> tuple[int, dict[str
                 best = far, whose, run
     if best is None:
         close = difflib.get_close_matches(name, list(dict.fromkeys(known)), 3, 0.4)
-        raise MakerError(422, "bad_test", f"No part of a STEP file here is called “{name}”." + (f" Close to it: {', '.join(close)}." if close else ""))
+        raise MakerError(422, "bad_test", f"No part here is called “{name}”." + (f" Close to it: {', '.join(close)}." if close else ""))
     if best[0] > 10:
         raise MakerError(422, "bad_test", f"The places that were named lie {best[0]:.0f} mm beside “{name}”. They are in the millimetres of the whole file, as in its report.")
     return best[1], best[2], np.array(best[2]["at"], dtype=float), many - 1
