@@ -295,7 +295,8 @@ def _came_true(tried: Tried, things: Sequence[dict[str, Any]], one: dict[str, An
     if one["kind"] == "base_reaches":
         far = tried.whole[-1, :2] - tried.whole[0, :2]
         good = float(np.linalg.norm(far - one["at"])) <= one["within"]
-        return good, f"The base ended {far[0]:.0f} mm along x and {far[1]:.0f} mm along y from where it began{'' if good else f', not at ({one['at'][0]:g}, {one['at'][1]:g})'}."
+        x, y = (round(float(side)) + 0 for side in far)
+        return good, f"The base ended {x} mm along x and {y} mm along y from where it began{'' if good else f', not at ({one['at'][0]:g}, {one['at'][1]:g})'}."
     if one["kind"] == "floats":
         under, name = tried.sunk[one["which"]], things[one["which"]]["name"]
         return 0 < under < 0.999, f"{name} floats with {under:.0%} of it under water." if 0 < under < 0.999 else f"{name} {'is wholly under water' if under else 'is not in the water'} in the end."
