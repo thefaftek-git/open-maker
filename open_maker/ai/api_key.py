@@ -27,6 +27,8 @@ MAX_TOKENS = 64_000  # of one answer, thinking and a whole program included
 MAX_STEPS = 200
 AGAIN_AFTER = (1.0, 5.0)  # seconds, when Anthropic was busy
 MAX_MESSAGES = 400  # then the conversation begins anew with a summary of where the design stands
+SKETCHED = "(From Open Maker: the person is being shown a rough picture of this already, so don’t call `sketch` now. Begin with the drawing.)"
+OTHER_TALK = "bound to a different conversation"  # in what Anthropic says when thinking of an earlier answer no longer fits what stands before it
 SKETCHER = "claude-haiku-5-5"  # draws the rough picture of a new design meanwhile: quick, and that needs no thought. "" for none
 SKETCH_SECONDS = 30.0
 SKETCHES = (
@@ -131,9 +133,15 @@ class ApiKey:
         told_to = f"{model}\n{told}"  # another model can't go on with this one's thinking
         if before != told_to or len(messages) > MAX_MESSAGES:
             messages = []
-        messages.append({"role": "user", "content": _content(turn, whole=not messages)})
-        # A rough picture that a small model is drawing meanwhile is not asked of this one as well.
-        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS if not (sketched and tool["name"] == "sketch")]
+        import anthropic
+
+        def asks(whole: bool) -> dict[str, Any]:
+            # A rough picture that a small model is drawing meanwhile is not asked of this one as well. That is said in the message, which
+            # stays as it is: the tools have to be the same in every request of a conversation, or Anthropic refuses the thinking that came before.
+            return {"role": "user", "content": [*_content(turn, whole=whole), *([{"type": "text", "text": SKETCHED}] if sketched else [])]}
+
+        messages.append(asks(not messages))
+        tools = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["input_schema"]} for tool in TOOLS]
         for _step in range(MAX_STEPS):
             ask = partial(
                 client.messages.stream,
@@ -148,14 +156,22 @@ class ApiKey:
                 extra_headers=turn.tells_whoever_counts("Turn") if self.included else None,
             )
             answer, begun = None, False
-            for piece in _heard(ask, turn):
-                if isinstance(piece, hosted.Who):
-                    turn.answers(*piece)
-                elif isinstance(piece, str):
-                    turn.text(piece if begun or not turn.said else "\n\n" + piece)
-                    begun = True
-                else:
-                    answer = piece
+            try:
+                for piece in _heard(ask, turn):
+                    if isinstance(piece, hosted.Who):
+                        turn.answers(*piece)
+                    elif isinstance(piece, str):
+                        turn.text(piece if begun or not turn.said else "\n\n" + piece)
+                        begun = True
+                    else:
+                        answer = piece
+            except anthropic.BadRequestError as exc:
+                # Thinking of an earlier answer is tied to all that stood before it. If anything of that is another now, it can't be gone on
+                # with, and the AI is told everything anew, as after a restart.
+                if _step or len(messages) < 2 or OTHER_TALK not in str(exc):
+                    raise
+                messages[:] = [asks(True)]
+                continue
             if turn.stopped or answer is None:
                 return  # half a conversation is not gone on with: the next message tells it everything anew
             if answer.stop_reason == "refusal":

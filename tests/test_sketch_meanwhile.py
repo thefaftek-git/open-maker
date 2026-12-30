@@ -36,6 +36,7 @@ class Stand(ThreadingHTTPServer):
     asked: list[dict[str, Any]]
     sketch: Any = ROUGH
     slow: float = 0.0
+    refuses: bool = False  # whatever goes on from an earlier answer
 
 
 class Answer(BaseHTTPRequestHandler):
@@ -46,6 +47,14 @@ class Answer(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.asked.append(asked)
+        if asked.get("stream") and self.server.refuses and len(asked["messages"]) > 1:
+            body = json.dumps({"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation."}})
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body.encode())))
+            self.end_headers()
+            self.wfile.write(body.encode())
+            return
         if asked.get("stream"):
             time.sleep(self.server.slow)  # the large model thinks
             body, kind = "".join(f"event: {one['type']}\ndata: {json.dumps(one)}\n\n" for one in SAYS), "text/event-stream"
@@ -98,7 +107,30 @@ def test_a_new_design_gets_its_rough_picture_while_the_large_model_thinks(stand:
     quick, large = sorted(stand.asked, key=lambda one: bool(one.get("stream")))
     assert quick["model"] == api_key.SKETCHER and quick["tool_choice"] == {"type": "tool", "name": "sketch"} and [tool["name"] for tool in quick["tools"]] == ["sketch"]
     assert quick["messages"] == [{"role": "user", "content": "A desk lamp, 40 cm tall"}] and "thinking" not in quick
-    assert "sketch" not in {tool["name"] for tool in large["tools"]} and len(large["tools"]) > 10  # it is not asked of the large one as well
+    assert "sketch" in {tool["name"] for tool in large["tools"]}  # the tools are the same in every request of a conversation
+    assert large["messages"][0]["content"][-1] == {"type": "text", "text": api_key.SKETCHED}  # so the message says that it is not asked of the large one as well
+
+
+def test_the_tools_stay_the_same_from_one_message_to_the_next(stand: Stand, begun: tuple[ApiKey, Turn]) -> None:
+    key, turn = begun
+    key.work(turn, How())
+    triangle = [((0, 0, 0), (1, 0, 0), (0, 1, 1))]
+    turn.designs.add(turn.design, Drawing("# 1", {}, {}, triangle, b"", ()), "First")
+    key.work(Turn(None, turn.designs, turn.design, turn.plugins, "Taller"), How())  # type: ignore[arg-type]
+    first, second = [one for one in stand.asked if one.get("stream")]
+    assert first["tools"] == second["tools"] and first["system"] == second["system"] and second["messages"][0] == first["messages"][0] and len(second["messages"]) == 3
+
+
+def test_thinking_that_no_longer_fits_begins_the_talk_anew(stand: Stand, begun: tuple[ApiKey, Turn]) -> None:
+    key, turn = begun
+    key.work(turn, How())
+    heard(turn)
+    stand.refuses = True
+    again = Turn(None, turn.designs, turn.design, turn.plugins, "Taller")  # type: ignore[arg-type]
+    key.work(again, How())
+    large = [one for one in stand.asked if one.get("stream")]
+    assert [len(one["messages"]) for one in large] == [1, 3, 1] and large[2]["messages"][0]["content"][-2]["text"] == "Taller"
+    assert "".join(what["piece"] for kind, what in heard(again) if kind == "text") == "A lamp it is."
 
 
 @pytest.mark.parametrize("sketch", [None, {"shapes": []}, {"shapes": [{"kind": "cone"}]}])
