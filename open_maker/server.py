@@ -141,7 +141,7 @@ class Maker:
         talk = self.designs.talk(design)
         if turn:
             talk = [*(talk[:-1] if turn.before else talk), *turn.so_far()]
-        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "visitor": turn is not None and not turn.watched, "permission": turn.waits if turn else None}
+        return {"design": design.describe(), "version": shown, "talk": talk, "busy": turn is not None, "visitor": turn is not None and not turn.watched, "permission": turn.waits if turn else None, "sketch": turn.sketched if turn else None}
 
     def step(self, design: Design, version: Version) -> bytes:
         """The exact shape. It is made when somebody wants it for the first time, and then it lies beside the STL."""

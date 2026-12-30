@@ -152,5 +152,5 @@ def test_what_is_said_about_the_tools_is_true() -> None:
     skill = text("skills/design-for-3d-printing/SKILL.md")
     assert skill.startswith("---\nname: design-for-3d-printing\ndescription: ")
     assert set(re.findall(r"`(\w+)`", skill)) <= names
-    assert len(TOOLS) == 18 and "Claude gets eighteen tools" in text("README.md")
+    assert len(TOOLS) == 19 and "Claude gets nineteen tools" in text("README.md")
     assert len(re.findall(r"^- “.+”$", text("README.md"), re.MULTILINE)) >= 3  # examples, which the directory asks for

@@ -147,7 +147,7 @@ export function useMaker() {
     if (whole.version) bring(whole.version, whole.design.unsaved?.[whole.version.number]);
     open.current = whole.design.id;
     remember(whole.design);
-    const has = { design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null };
+    const has = { design: whole.design, version: whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, drawing: false, checks: null, permission: whole.permission, trouble: null, sketch: whole.busy ? (whole.sketch ?? null) : null };
     latest.current = { ...latest.current, ...has }; // for whoever goes on in this very moment
     change(has);
   }, [change]);
@@ -289,7 +289,7 @@ export function useMaker() {
     if (open.current !== design || hearing.current.has(design)) return;
     setNow((before) => {
       const stays = before.version && (before.version.number === whole.version?.number || isUnsaved(before.version));
-      return { ...before, design: whole.design, version: stays ? before.version : whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, permission: whole.permission };
+      return { ...before, design: whole.design, version: stays ? before.version : whole.version, talk: whole.talk, working: whole.busy, visitor: whole.visitor, permission: whole.permission, sketch: whole.visitor ? (whole.sketch ?? null) : before.sketch };
     });
   }, []);
 

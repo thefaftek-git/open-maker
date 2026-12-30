@@ -46,6 +46,7 @@ NAME = "open-maker"
 # such thing here, and then speaks one of these: https://modelcontextprotocol.io/specification/2026-07-28/changelog
 SPOKEN = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 HOLD_SECONDS = 60.0  # so long an agent may think between two calls before the window gets the design back
+SKETCHED_SECONDS = 5 * 60.0  # after a rough picture it writes the whole program, and the picture stays until then
 RESIZED_SECONDS = 10.0  # the same when it only changed sizes: that is mostly all, and nobody should wait a minute for their sliders
 GOES_ON_SECONDS = 30 * 60.0  # and so long after that, what it does still belongs to what it was asked for
 ALONE_SECONDS = 2 * 60 * 60.0  # after which an Open Maker that an agent started ends, if nobody used it
@@ -88,6 +89,7 @@ TITLES = {
     "how_to_draw": "Read how to draw",
     "list_designs": "List your designs",
     "read_design": "Read a design",
+    "sketch": "Show a rough picture first",
     "draw": "Draw a design",
     "resize": "Change sizes",
     "look": "Look at a design",
@@ -123,6 +125,7 @@ def _tools() -> list[dict[str, Any]]:
         _tool("how_to_draw", "How to design something that prints well, and what the program behind a design has to look like. For use before the first drawing in a conversation.", {}, [], reads=True),
         _tool("list_designs", "The person's designs in Open Maker, the newest first.", {}, [], reads=True),
         _tool("read_design", "One design as it stands: its program, its sizes, and what was said about it.", design, ["design"], reads=True),
+        taken_over("sketch", {"design": {"type": "string", "description": "Leave it out for a new design. Before a large change to one: its name."}, **request}, [], " For a new design leave out `design`: the answer names it, and that name goes with your `draw`. They see the picture when Open Maker's window is open, and the answer says whether it is."),
         taken_over("draw", {"design": {"type": "string", "description": "Leave it out for a new design. To change one: its name."}, **request}, [], " For a new design leave out `design`, and the answer names it."),
         taken_over("resize", {**design, **request}, ["design"]),
         taken_over("look", design, ["design"]),
@@ -181,6 +184,8 @@ class _Work:
         self.silent = False  # it is over only because nothing was heard for a while. The agent may still be thinking
         self._calls, self._until, self._begun = 0, time.monotonic() + HOLD_SECONDS, time.monotonic()
         self._drew = False
+        self._sketched = False  # and has not drawn since
+        self.asked_there = False  # the window was asked to come, when it began with a rough picture
         self._changed = threading.Condition()
         turn.text(f"Made by {by}, which you asked in its own window.")
         self._holding = threading.Thread(target=self._hold, name="maker-visitor", daemon=True)
@@ -204,6 +209,7 @@ class _Work:
                 return None
             self._calls += 1
             self._drew = self._drew or name == "draw"
+            self._sketched = name == "sketch" or (self._sketched and name != "draw")
             refused = self.refuses
         try:
             return self.turn.use(name, given)
@@ -211,7 +217,7 @@ class _Work:
             with self._changed:
                 self._calls -= 1
                 if not refused:
-                    self._until = time.monotonic() + (HOLD_SECONDS if self._drew else min(HOLD_SECONDS, RESIZED_SECONDS))
+                    self._until = time.monotonic() + (SKETCHED_SECONDS if self._sketched else HOLD_SECONDS if self._drew else min(HOLD_SECONDS, RESIZED_SECONDS))
                     self.turn.seconds = max(1, round(time.monotonic() - self._begun))
                 self._changed.notify_all()
             self.maker.outside.changed(self.turn.design.id)
@@ -260,11 +266,11 @@ class Visitors:
                 return Answer(self.maker.plugins.read(given.get("plugin"), page if isinstance(page, str) else None))
             if not any(name == tool["name"] for tool in TOOLS):
                 return Answer("Open Maker has no such tool.", failed=True)
-            design = None if name == "draw" and not given.get("design") else self.maker.designs.open(given.pop("design", None))
+            design = None if name in ("draw", "sketch") and not given.get("design") else self.maker.designs.open(given.pop("design", None))
             given.pop("design", None)
             if name == "open_window":
                 return self._open(design, by)  # type: ignore[arg-type]
-            if name in ("draw", "resize"):
+            if name in ("draw", "resize", "sketch"):
                 return self._change(name, given, design, by, request)
             work = self._works.get(design.id)  # type: ignore[union-attr] - only `draw` goes without one
             if name != "read_design" and work and work.by == by and (said := work.use(name, given)):
@@ -290,7 +296,7 @@ class Visitors:
         while said is None:
             with self._lock:
                 self._works = {one: work for one, work in self._works.items() if work.goes_on()}
-                if design is None:  # its first attempt may have failed. Then the next one is about the same design
+                if design is None:  # its first attempt may have failed, or it has only sketched. Then the next one is about the same design
                     work = next((work for work in self._works.values() if work.by == by and not work.turn.design.versions), None)
                 else:
                     work = self._works.get(design.id)
@@ -301,7 +307,25 @@ class Visitors:
                 if work is None:
                     work = self._begin(design, given, by, request)
             said = work.use(name, given)
+        if name == "sketch" and not said.failed:
+            said = Answer(self._sketched(work, by))
         return Answer(f"Design: {work.turn.design.id}\n{said.text}", said.failed, said.picture)
+
+    def _sketched(self, work: _Work, by: str) -> str:
+        """Whether they see it. The first time the window is asked to come to the design, if one is open: it stays where somebody is in the
+        middle of something, and nothing is started for it."""
+
+        design, went = work.turn.design, None
+        if self.maker.outside.is_there and not work.asked_there:
+            work.asked_there = True
+            with self._showing:
+                went = self.maker.outside.show(design.id, design.title, by, AT_ONCE_SECONDS, begun=True)
+        again = "It was only a guess: think the design through afresh, and draw it with `draw` and this design's name."
+        if went:
+            return f"They see it now in Open Maker's window, faintly, until your drawing is there. {again}"
+        if self.maker.outside.is_there:
+            return f"Open Maker's window is open, and they see it there, faintly, as soon as they are at this design. {again}"
+        return f"No window of Open Maker is open right now, so nobody sees it yet. {again}"
 
     def _begin(self, chosen: Design | None, given: dict[str, Any], by: str, request: str) -> _Work:
         maker = self.maker

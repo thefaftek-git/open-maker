@@ -193,6 +193,8 @@ export interface WholeDesign {
   /** The one at work is an agent from outside, such as Claude in its own window. */
   visitor?: boolean | undefined;
   permission: Permission | null;
+  /** The rough picture of the one at work, until its drawing is there. A page that opens the design meanwhile has not heard it being told. */
+  sketch?: Rough[] | null | undefined;
 }
 
 /** One plain shape of a rough picture, in the program's own millimetres (`open_maker/sketch.py`). A box between two corners, a round bar from one point to another, or a ball round `from`. */
@@ -392,8 +394,8 @@ export interface FolderPlan {
 export interface Outside {
   at: number;
   changed: string[];
-  /** One has finished, and its design should be shown. */
-  wish: { number: number; design: string; title: string; by: string } | null;
+  /** One has finished, and its design should be shown. `begun`: it has only begun, with a rough picture. */
+  wish: { number: number; design: string; title: string; by: string; begun?: boolean | undefined } | null;
 }
 
 export interface Health extends Limits {

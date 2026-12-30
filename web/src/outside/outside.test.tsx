@@ -75,6 +75,14 @@ describe("an agent outside has finished", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("says that an agent has only begun, when it showed a rough picture first", async () => {
+    const { tells } = listens();
+    render(<Page open="tray" middle onOpen={vi.fn(async () => true)} />);
+    fireEvent.pointerDown(document.body);
+    await tells({ wish: { ...wish, begun: true } });
+    expect(await screen.findByRole("status")).toHaveTextContent("Claude is drawing “Hook”.");
+  });
+
   it("and it goes there all the same when nobody has touched it yet: the words are those of the last time", async () => {
     const { answers, tells } = listens();
     const onOpen = vi.fn(async () => true);

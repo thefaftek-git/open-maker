@@ -75,7 +75,7 @@ export function useOutside(given: Given) {
 
   const line = ready ? (
     <p className="card news note outside" role="status">
-      <span>{ready.by} made “{ready.title}”.</span>
+      <span>{ready.by} {ready.begun ? "is drawing" : "made"} “{ready.title}”.</span>
       <button type="button" className="link" onClick={() => { setReady(null); void given.onOpen(ready.design); }}>Open it</button>
       <IconButton icon="close" label="Close" onClick={() => setReady(null)} />
     </p>

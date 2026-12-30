@@ -3,7 +3,7 @@
 A drawing is triangles. Whoever loads a part or cuts it from a sheet needs its true surfaces, so the version is drawn once more the first
 time somebody asks, and what comes out stays beside it: each named part of the design by the number of its place from 1, a design in
 one piece as part 1. Parts of a STEP file aren't in it: those lie with their file. What the program drew beside them in the same named
-part is, each such thing with a number of its own (``number``).
+part is, each such thing with a number of its own (``numbered``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ BEFORE = "drawn.real"  # without what was drawn beside parts of a STEP file
 BESIDE = 1000  # more named parts than a design may have (box/run_design.py)
 
 
-def number(whose: int, beside: int = 0) -> int:
+def numbered(whose: int, beside: int = 0) -> int:
     """Of the named part in place ``whose``, from 0, when the program drew all of it. ``beside``: of what it drew beside parts of a
     STEP file there, the first, second, … such thing."""
 

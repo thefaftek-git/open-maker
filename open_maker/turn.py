@@ -191,6 +191,7 @@ class Turn:
     number: str = field(default_factory=lambda: secrets.token_urlsafe(9))  # its name for whoever counts
     asks: dict[str, queue.SimpleQueue[str | None]] = field(default_factory=dict)  # permissions that wait for the person
     before: dict[str, Any] | None = None  # the answer in the talk that this one goes on with, because the agent had only thought for long
+    sketched: list[dict[str, Any]] | None = None  # its rough picture, until a version is there: for a page that hasn't heard it being told
 
     def __post_init__(self) -> None:
         self._stopped = threading.Event()
@@ -421,6 +422,7 @@ class Turn:
         self.failures = 0
         shown_in = self._paint(colour, part_colours, [part["name"] for part in version.parts])
         self.line(f"Version {version.number}: {' × '.join(f'{side:.4g}' for side in version.size_mm)} mm, drawn in {time.monotonic() - start:.1f} s", "done")
+        self.sketched = None
         self.tell("version", design=self.design.describe(), version=describe(self.designs, self.design, version))
         told = {"version": version.number, "size_mm": version.size_mm, "sizes": version.sizes, **parts.told(version), **({"notes": version.notes} if version.notes else {}), **({"colour": shown_in} if shown_in else {})}
         left = MAX_DRAWINGS - len(self.made)
@@ -558,6 +560,7 @@ class Turn:
             says, shapes = sketch.read(given, forgiving)
         except MakerError as exc:  # no failed attempt at drawing
             return Answer(str(exc), failed=True)
+        self.sketched = shapes
         self.tell("sketch", says=says, shapes=shapes)
         self.line(f"Sketched it roughly: {says}" if says else "Sketched it roughly", "done")
         return Answer("They see it now, faintly, until your drawing is there. It was only a guess: think the design through afresh, and draw it with `draw`.")

@@ -72,7 +72,7 @@ def design_of(said: str) -> str:
 def test_what_every_agent_reads_is_short_enough_and_names_the_tools() -> None:
     assert len(ABOUT) < 2000
     names = {tool["name"] for tool in TOOLS}
-    assert names == {"how_to_draw", "list_designs", "read_design", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "steps", "materials", "cut_list", "stress_test", "try_out", "work_out", "safety_check", "open_window"}
+    assert names == {"how_to_draw", "list_designs", "read_design", "sketch", "draw", "resize", "look", "check", "read_plugin", "filaments", "in_use", "steps", "materials", "cut_list", "stress_test", "try_out", "work_out", "safety_check", "open_window"}
     assert {"how_to_draw", "draw", "read_design", "open_window"} <= {word for word in names if f"`{word}`" in ABOUT}
     page = how_to_draw()
     assert "def build(p):" in page and "You are not in Open Maker's window" in page and "# How to work" in page
@@ -118,6 +118,57 @@ def test_a_design_from_outside_is_in_the_folder_the_list_and_the_talk(use: Use, 
     assert whole["talk"][0]["text"] == "A tray for my pens" and "Codex" in whole["talk"][1]["text"] and whole["talk"][1]["versions"] == [1, 2]
     assert (server.maker.designs.folder / design / "2/part.py").is_file()
     assert design in use("list_designs")[0] and "def build" in use("read_design", design=design)[0]
+
+
+ROUGH = {"says": "A tray", "shapes": [{"kind": "box", "from": [0, 0, 0], "to": [80, 40, 10]}]}
+
+
+@draws
+def test_an_agent_from_outside_shows_a_rough_picture_first(use: Use, server: Server, browser: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    whole = lambda: server.maker.whole(server.maker.designs.open(design))  # noqa: E731
+    said, failed = use("sketch", request="A tray for my pens", **ROUGH)
+    assert not failed and "No window of Open Maker is open right now" in said
+    design = design_of(said)
+    assert whole()["busy"] and whole()["visitor"] and whole()["version"] is None
+    assert whole()["sketch"] == [{"kind": "box", "from": [0.0, 0.0, 0.0], "to": [80.0, 40.0, 10.0]}]
+    assert use("sketch", shapes=[])[1] and whole()["sketch"]  # one that is wrong changes nothing
+    time.sleep(1.6)  # longer than a design is held otherwise: now it writes the whole program
+    assert whole()["busy"] and whole()["sketch"]
+    said, failed = use("draw", title="Pen tray", program=TRAY, change="First one")  # without the name: it is about the one it began
+    assert not failed and design_of(said) == design
+    assert whole()["sketch"] is None and whole()["version"]["number"] == 1 and whole()["design"]["title"] == "Pen tray"
+    use("open_window", design=design)
+    assert whole()["busy"] is False and "Sketched it roughly: A tray" in str(whole()["talk"])
+    monkeypatch.setattr(mcp_server, "SKETCHED_SECONDS", 0.3)
+    assert not use("sketch", design=design, request="With a lid", **ROUGH)[1]  # before a large change, and then it never draws
+    for _ in range(100):
+        if not whole()["busy"]:
+            break
+        time.sleep(0.1)
+    assert whole()["busy"] is False and whole()["sketch"] is None and whole()["version"]["number"] == 1
+
+
+def test_a_window_that_is_open_is_asked_to_come_when_an_agent_begins_with_a_rough_picture(use: Use, server: Server) -> None:
+    there, wishes = server.maker.outside, []
+
+    def page() -> None:
+        news = there.hear({})
+        while not news["wish"]:
+            news = there.hear({"after": news["at"]})
+        wishes.append(news["wish"])
+        there.hear({"number": news["wish"]["number"], "went": True})
+
+    assert not there.is_there
+    asking = threading.Thread(target=page, daemon=True)
+    asking.start()
+    while not there.is_seen:
+        time.sleep(0.01)
+    said, failed = use("sketch", request="A tray for my pens", **ROUGH)
+    asking.join(10)
+    assert not failed and "They see it now in Open Maker's window" in said
+    assert [{word: one for word, one in wish.items() if word not in ("number", "went")} for wish in wishes] == [{"design": design_of(said), "title": "A tray for my pens", "by": "Codex", "begun": True}]
+    again, failed = use("sketch", design=design_of(said), **ROUGH)  # it is asked once, and the page is there between two of its questions
+    assert not failed and "they see it there, faintly, as soon as they are at this design" in again and there.hear({"after": 10**9})["wish"] is None
 
 
 @draws

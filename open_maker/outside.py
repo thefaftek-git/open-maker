@@ -15,12 +15,14 @@ import plistlib
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from . import system
 
 NEWS_SECONDS = 25.0  # so long a question of the page waits for something new
+BETWEEN_SECONDS = 5.0  # between two questions a page isn't gone
 APP_ID = "engineering.afterlight.openmaker"  # desktop/electron-builder.yml
 
 
@@ -31,6 +33,7 @@ class Outside:
         self._changed: dict[str, int] = {}  # which design, and when for the last time
         self._wish: dict[str, Any] | None = None
         self._listening = 0
+        self._heard = float("-inf")  # when a page asked for the last time
 
     @property
     def is_seen(self) -> bool:
@@ -38,19 +41,25 @@ class Outside:
 
         return self._listening > 0
 
+    @property
+    def is_there(self) -> bool:
+        """The same, also in the moment between two of its questions."""
+
+        return self.is_seen or time.monotonic() - self._heard < BETWEEN_SECONDS
+
     def changed(self, design: str) -> None:
         with self._news:
             self._at += 1
             self._changed[design] = self._at
             self._news.notify_all()
 
-    def show(self, design: str, title: str, by: str, seconds: float) -> bool | None:
+    def show(self, design: str, title: str, by: str, seconds: float, begun: bool = False) -> bool | None:
         """Did the window go there? ``False``: the person is in the middle of something, and a line says it to them. ``None``: no window
-        answered, or it could not open the design."""
+        answered, or it could not open the design. ``begun``: the agent has only begun it, with a rough picture."""
 
         with self._news:
             self._at += 1
-            mine = self._wish = {"number": self._at, "design": design, "title": title, "by": by}
+            mine = self._wish = {"number": self._at, "design": design, "title": title, "by": by, "begun": begun}
             self._news.notify_all()
             self._news.wait_for(lambda: self._wish is not mine, seconds)
             if self._wish is mine:
@@ -75,6 +84,7 @@ class Outside:
                 self._news.wait_for(lambda: self._at > after, NEWS_SECONDS)
             finally:
                 self._listening -= 1
+                self._heard = time.monotonic()
             return {"at": self._at, "changed": [design for design, at in self._changed.items() if at > after], "wish": self._wish}
 
 

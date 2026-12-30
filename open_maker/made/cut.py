@@ -17,7 +17,7 @@ from ..files import file_name
 from ..parts import cutting
 from ..parts.cutting import Piece
 from ..parts.page import saved_as
-from .drawn import DRAWN, exact, number
+from .drawn import DRAWN, exact, numbered
 from .weigh import weighed
 
 ASKED = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/cut\.zip\Z")
@@ -67,7 +67,7 @@ def to_cut(designs: Designs, design: Design, version: Version, engine: Engine | 
         if one.file:
             return one.file, one.number
         beside[one.whose] += one.whose in mixed
-        return DRAWN, number(one.whose, beside[one.whose])
+        return DRAWN, numbered(one.whose, beside[one.whose])
 
     many = Counter((*which(one), one.name, one.whose, (one.row or {}).get("material", ""), (one.row or {}).get("how", "")) for one in found.pieces)
     if not version.parts:  # a design in one piece is its only part
