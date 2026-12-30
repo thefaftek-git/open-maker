@@ -209,13 +209,15 @@ class _Work:
                 return None
             self._calls += 1
             self._drew = self._drew or name == "draw"
-            self._sketched = name == "sketch" or (self._sketched and name != "draw")
             refused = self.refuses
+        said = None
         try:
-            return self.turn.use(name, given)
+            said = self.turn.use(name, given)
+            return said
         finally:
             with self._changed:
                 self._calls -= 1
+                self._sketched = (name == "sketch" and said is not None and not said.failed) or (self._sketched and name != "draw")  # one that was wrong showed nothing
                 if not refused:
                     self._until = time.monotonic() + (SKETCHED_SECONDS if self._sketched else HOLD_SECONDS if self._drew else min(HOLD_SECONDS, RESIZED_SECONDS))
                     self.turn.seconds = max(1, round(time.monotonic() - self._begun))
