@@ -27,7 +27,7 @@ export function MarkLayer({ marks }: { marks: Marks }) {
   };
   return (
     <svg
-      className="marks"
+      className="pen-marks"
       role="img"
       aria-label="What you drew on the view"
       data-on={marks.on || undefined}
