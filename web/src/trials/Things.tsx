@@ -1,6 +1,6 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { BoxGeometry, CylinderGeometry, EdgesGeometry, type BufferGeometry, type Group } from "three";
+import { BoxGeometry, CylinderGeometry, EdgesGeometry, Vector3, type BufferGeometry, type Group, type Mesh } from "three";
 import type { Run } from "./run";
 import type { Thing, Trial } from "./said";
 import { kindsOf, SEAM } from "./words";
@@ -11,24 +11,55 @@ const nothing = () => {};
 export function Things({ run, trial }: { run: Run; trial: Trial }) {
   const invalidate = useThree((state) => state.invalidate);
   const groups = useRef<(Group | null)[]>([]);
+  const lines = useRef<(Mesh | null)[]>([]);
   const { kinds, of } = useMemo(() => kindsOf(trial.things), [trial]);
   useEffect(() => {
+    const [from, to] = [new Vector3(), new Vector3()];
     const put = () => {
       groups.current.forEach((group, one) => {
         if (!group) return;
         group.visible = run.trial === trial && run.thing(one, group.matrix) !== null;
         group.matrixWorldNeedsUpdate = true;
       });
+      lines.current.forEach((line, one) => {
+        if (!line) return;
+        line.visible = run.trial === trial && run.line(one, from, to);
+        if (line.visible) stretch(line, from, to);
+      });
       invalidate();
     };
     put();
     return run.listen(put);
   }, [run, trial, invalidate]);
-  return trial.things.map((thing, one) => (
-    <group key={one} ref={(it) => void (groups.current[one] = it)} matrixAutoUpdate={false} visible={false} name="thing">
-      {thing.shape === "ball" || thing.shape === "egg" ? <Round size={thing.size} tone={kinds[of[one]!]!.tone} /> : <Straight thing={thing} tone={kinds[of[one]!]!.tone} />}
-    </group>
-  ));
+  return (
+    <>
+      {trial.things.map((thing, one) => (
+        <group key={one} ref={(it) => void (groups.current[one] = it)} matrixAutoUpdate={false} visible={false} name="thing">
+          {thing.shape === "ball" || thing.shape === "egg" ? <Round size={thing.size} tone={kinds[of[one]!]!.tone} /> : <Straight thing={thing} tone={kinds[of[one]!]!.tone} />}
+        </group>
+      ))}
+      {(trial.lines ?? []).map(({ kind }, one) => (
+        <mesh key={one} ref={(it) => void (lines.current[one] = it)} visible={false} raycast={nothing} name="line">
+          <cylinderGeometry args={[1, 1, 1, 12]} />
+          <meshStandardMaterial color={TONE_OF_LINE[kind]} roughness={0.6} metalness={kind === "spring" ? 0.5 : 0} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** A spring is steel, a band is rubber, a cord is dark, and the pull of a magnet is the one thing here that isn't there: it is red. */
+const TONE_OF_LINE = { spring: "#8d949c", elastic: "#c9a227", cord: "#3b3b38", magnet: "#c8452f" } as const;
+const UP = new Vector3(0, 1, 0);
+const along = new Vector3();
+
+/** A thin bar from one point to the other. three.js draws a cylinder along y, one long and two wide. */
+export function stretch(line: Mesh, from: Vector3, to: Vector3): void {
+  const long = along.subVectors(to, from).length();
+  const thick = Math.min(6, Math.max(0.6, long / 80));
+  line.position.copy(from).lerp(to, 0.5);
+  if (long > 1e-6) line.quaternion.setFromUnitVectors(UP, along.divideScalar(long));
+  line.scale.set(thick, Math.max(long, 1e-3), thick);
 }
 
 const Skin = ({ tone }: { tone: string }) => <meshStandardMaterial color={tone} roughness={0.7} metalness={0} />;

@@ -2,7 +2,7 @@ import { Vector3, type Box3, type Matrix4 } from "three";
 import type { Leads } from "../parts";
 import { posesOf, spreadOf, type PartOfDesign } from "../parts/pose";
 import { approach, easeInOut } from "../viewer/motion";
-import { asMatrix, between, jointsAt, sightOf, standing, thingAt, towards, wholeAt, type Motion, type Place, type Sight } from "./motion";
+import { asMatrix, between, jointsAt, lineAt, sightOf, standing, thingAt, towards, wholeAt, type Motion, type Place, type Sight } from "./motion";
 import type { Trial } from "./said";
 
 /** In seconds: the design goes to where the trial begins, and the eye steps back. At the end both come back. */
@@ -116,6 +116,13 @@ export class Run {
   /** Where a thing is. `null` while they aren't there: the design is only coming back. */
   thing(one: number, into: Matrix4): Matrix4 | null {
     return this.motion && this.wants ? asMatrix(thingAt(this.motion, one, between(this.motion, this.at)), into) : null;
+  }
+
+  /** Both ends of a spring, a cord or a pair of magnets. `false` while they aren't there. */
+  line(one: number, from: Vector3, to: Vector3): boolean {
+    if (!this.motion || !this.wants || one >= this.motion.lines) return false;
+    lineAt(this.motion, one, between(this.motion, this.at), from, to);
+    return true;
   }
 
   /** How it stands now. `stood`: how the sliders have the joints. */

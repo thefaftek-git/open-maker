@@ -34,7 +34,7 @@ SKETCH_SECONDS = 30.0
 SKETCHES = (
     "Somebody asks for a thing to be designed, mostly to be 3D printed. Another model is working on the real design, which takes a minute or two. "
     "You only give a rough picture of it for the meantime: call `sketch` once, with 3 to 15 plain shapes that show its silhouette and its main parts, in sensible sizes in millimetres, "
-    "standing on z = 0 and centred on x = 0, y = 0, Z up. Give `says` in a few words of their language. Decide at once, ask nothing, and write nothing else."
+    "standing on z = 0 and centred on x = 0, y = 0, Z up. Give `says` in a few words, in the language that their message is written in: English for an English message. Decide at once, ask nothing, and write nothing else."
 )
 
 

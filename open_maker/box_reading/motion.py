@@ -3,7 +3,7 @@
     python motion.py <job>
 
 ``job`` holds the bodies, joints, motors and things as numbers, and ``shapes.npz`` beside it the triangles. ``answer`` gets what came out, ``frames`` where
-everything is at each moment, ``frames-again`` the same reckoned with steps half as long, and ``hulls.npz`` the shapes that were split here, so that nobody has to do that again. Lengths come in mm and grams, and
+everything is at each moment (and behind that both ends of each spring and of each pair of magnets, as lines to draw), ``frames-again`` the same reckoned with steps half as long, and ``hulls.npz`` the shapes that were split here, so that nobody has to do that again. Lengths come in mm and grams, and
 MuJoCo reckons in metres and kilograms.
 """
 
@@ -75,7 +75,6 @@ def hulls_of(triangles: np.ndarray, split: bool) -> list[np.ndarray]:
         import coacd
     except ImportError:  # there is none for this computer. Then its hollows count as filled
         return whole
-    coacd.set_log_level("off")
     faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
     try:
         found = coacd.run_coacd(coacd.Mesh(points, faces), threshold=0.06, max_convex_hull=MOST_HULLS, resolution=1000, mcts_nodes=15, mcts_iterations=60, max_ch_vertex=64)
@@ -229,6 +228,12 @@ class Trial:
 
         given = np.load(self.here / "shapes.npz", allow_pickle=False)
         fresh = {at: (given[f"mesh-{at}"].reshape(-1, 3, 3).astype(np.float64), shape["split"]) for at, shape in enumerate(self.asked["shapes"]) if not shape["ready"]}
+        try:  # once, before several are split at the same time: two that set it up at once end the whole program
+            import coacd
+
+            coacd.set_log_level("off")
+        except ImportError:
+            pass
         with ThreadPoolExecutor(CORES) as some:
             split = dict(zip(fresh, some.map(lambda one: hulls_of(*one), fresh.values()), strict=True))
         self.many: dict[int, int] = {}
@@ -411,6 +416,9 @@ class Trial:
         frames, every = round(seconds * rate) + 1, 1 / rate
         parts, things = len(self.parts), len(self.things)
         times, whole, joints, thing = np.zeros(frames), np.zeros((frames, 7)), np.zeros((frames, parts)), np.zeros((frames, things, 7))
+        self._pulling()
+        ends = [(mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, f"spring-{number}-a"), mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, f"spring-{number}-b")) for number in range(len(self.ropes))]
+        lines = np.zeros((frames, len(self.ropes) + len(self.pairs), 6))
         peaks, marks, met = [0.0] * len(self.asked["drives"]), [], set()
         owner = {int(body): int(name[5:]) for body in range(model.nbody) if (name := model.body(body).name).startswith("part-")}
         loose = {int(body): int(name[6:]) for body in range(model.nbody) if (name := model.body(body).name).startswith("thing-")}
@@ -419,7 +427,6 @@ class Trial:
         drives = len(self.asked["drives"])
         means, work = [0.0] * drives, [0.0] * drives
         turned = [self.dof[drive["part"]] for drive in self.asked["drives"]]
-        self._pulling()
         inside = self._begins_in(owner, loose)
         number, step = 0, 0
         while True:
@@ -427,6 +434,10 @@ class Trial:
             if now >= number * every - self.step / 2:
                 times[number] = now
                 self._frame(whole[number], joints[number], thing[number])
+                for at, (a, b) in enumerate(ends):
+                    lines[number, at, :3], lines[number, at, 3:] = data.site_xpos[a] / MM, data.site_xpos[b] / MM
+                for at, (one, a, b) in enumerate(self.pairs, len(ends)):
+                    lines[number, at, :3], lines[number, at, 3:] = self._spot(a, one["from"]["at"]) / MM, self._spot(b, one["to"]["at"]) / MM
                 number += 1
                 if number == frames:
                     break
@@ -446,8 +457,8 @@ class Trial:
             if step % 200 == 0 and (not np.isfinite(data.qpos).all() or np.abs(data.qpos).max() > 1e6 or data.warning[mj.mjtWarning.mjWARN_BADQACC].number):
                 raise Wrong("burst")
         with (self.here / into).open("wb") as file:
-            file.write(np.array([frames, parts, things, 0], dtype="<u4").tobytes())
-            for one in (times, whole, joints, thing):
+            file.write(np.array([frames, parts, things, lines.shape[1]], dtype="<u4").tobytes())
+            for one in (times, whole, joints, thing, lines):
                 file.write(np.ascontiguousarray(one, dtype="<f4").tobytes())
         speeds = [float(data.qvel[one]) / self.unit[at] if one >= 0 else 0.0 for at, one in enumerate(self.dof)]
         return {"peaks": peaks, "marks": marks[:200], "begins_in": inside, "hardest": hardest, "speeds": speeds, "means": means, "work": work, "springs": self.sprung, "magnets": self.drawn_near, "sunk": self.sunk}

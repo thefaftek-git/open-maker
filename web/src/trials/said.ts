@@ -41,6 +41,8 @@ export interface Trial {
   /** What happened when. */
   marks: { at: number; says: string }[];
   notes: string[];
+  /** What pulls without touching, and is drawn as a line between its two ends. Older trials have none. */
+  lines?: { name: string; kind: "spring" | "elastic" | "cord" | "magnet" }[];
   /** What came out beside the forces, a sentence each: where a base went, what a motor drew, how far a spring was pulled. Older trials have none. */
   found?: string[];
 }
@@ -71,7 +73,8 @@ const isTrial = (one: Record<string, unknown>) =>
   && all(one.drives, ({ joint, peak, allowed, unit, reached }) => is.text(joint) && is.amount(peak) && (allowed === null || is.amount(allowed)) && ["N·m", "N"].includes(unit as string) && typeof reached === "boolean")
   && all(one.marks, ({ at, says }) => is.amount(at) && is.text(says))
   && Array.isArray(one.notes) && one.notes.every(is.text)
-  && (one.found === undefined || (Array.isArray(one.found) && one.found.every(is.text)));
+  && (one.found === undefined || (Array.isArray(one.found) && one.found.every(is.text)))
+  && (one.lines === undefined || all(one.lines, ({ name, kind }) => is.text(name) && ["spring", "elastic", "cord", "magnet"].includes(kind as string)));
 
 /** Nothing is drawn or said before all of it was looked at. */
 export function readTrials(answer: unknown): TrialsSaid {
@@ -85,8 +88,8 @@ export function readTrials(answer: unknown): TrialsSaid {
 export const trialsOf = async (revision: string) => readTrials(await ask<unknown>(`/api/designs/${revision}/trials`));
 
 /** `parts`: so many has the design. */
-export async function motionOf(revision: string, { id, frames, things }: Trial, parts: number, signal: AbortSignal): Promise<Motion> {
+export async function motionOf(revision: string, { id, frames, things, lines }: Trial, parts: number, signal: AbortSignal): Promise<Motion> {
   const motion = readMotion(await askBytes(below(`/api/designs/${revision}/trials/${id}.bin`), signal));
-  if (motion?.frames !== frames || motion.parts !== parts || motion.things !== things.length) throw new Trouble("The motion of this trial is damaged. Ask your AI to run it again.");
+  if (motion?.frames !== frames || motion.parts !== parts || motion.things !== things.length || motion.lines !== (lines?.length ?? 0)) throw new Trouble("The motion of this trial is damaged. Ask your AI to run it again.");
   return motion;
 }

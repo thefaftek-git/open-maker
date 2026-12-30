@@ -14,6 +14,9 @@ export interface Motion {
   joints: Float32Array;
   /** Where the middle of each thing is, and how it is turned. */
   thing: Float32Array;
+  /** Springs, cords and pairs of magnets: so many, and in each frame both ends of each, x, y, z twice. */
+  lines: number;
+  line: Float32Array;
 }
 
 /** A kilometre, in millimetres. Nothing in a trial gets further away. */
@@ -21,21 +24,23 @@ export const FAR = 1e6;
 const HEAD = 16;
 /** Where it is and how it is turned. */
 const PLACE = 7;
+/** Both ends of a line. */
+const ENDS = 6;
 
 /** `null` when a length or a number in it can't be right. It is written as little endian, as every computer that has a browser today does. */
 export function readMotion(bytes: ArrayBuffer): Motion | null {
   if (bytes.byteLength < HEAD) return null;
-  const [frames, parts, things, zero] = new Uint32Array(bytes, 0, 4) as unknown as [number, number, number, number];
-  if (frames < 2 || parts < 1 || zero !== 0 || bytes.byteLength !== HEAD + 4 * frames * (1 + PLACE + parts + PLACE * things)) return null;
+  const [frames, parts, things, lines] = new Uint32Array(bytes, 0, 4) as unknown as [number, number, number, number];
+  if (frames < 2 || parts < 1 || bytes.byteLength !== HEAD + 4 * frames * (1 + PLACE + parts + PLACE * things + ENDS * lines)) return null;
   let from = HEAD;
   const next = (many: number) => {
     const some = new Float32Array(bytes, from, many);
     from += many * 4;
     return some;
   };
-  const motion = { frames, parts, things, time: next(frames), whole: next(PLACE * frames), joints: next(frames * parts), thing: next(PLACE * frames * things) };
+  const motion = { frames, parts, things, lines, time: next(frames), whole: next(PLACE * frames), joints: next(frames * parts), thing: next(PLACE * frames * things), line: next(ENDS * frames * lines) };
   // Asked this way round, a number that is none fails too.
-  if (![motion.whole, motion.joints, motion.thing].every((some) => some.every((one) => Math.abs(one) <= FAR))) return null;
+  if (![motion.whole, motion.joints, motion.thing, motion.line].every((some) => some.every((one) => Math.abs(one) <= FAR))) return null;
   if (!motion.time.every((one, at) => one >= (at ? motion.time[at - 1]! : 0) && one <= FAR) || !(motion.time[frames - 1]! > 0)) return null;
   return turnsOnly(motion.whole) && turnsOnly(motion.thing) ? motion : null;
 }
@@ -95,6 +100,13 @@ export function towards(from: Place, to: Place, share: number): Place {
 
 export const wholeAt = ({ whole }: Motion, when: Between, into = place()): Place => placeAt(whole, 1, 0, when, into);
 export const thingAt = ({ thing, things }: Motion, one: number, when: Between, into = place()): Place => placeAt(thing, things, one, when, into);
+
+/** Both ends of a spring, a cord or a pair of magnets at this moment. */
+export function lineAt({ line, lines }: Motion, one: number, { first, second, share }: Between, from: Vector3, to: Vector3): void {
+  const [a, b] = [(first * lines + one) * ENDS, (second * lines + one) * ENDS];
+  from.fromArray(line, a).lerp(other.at.fromArray(line, b), share);
+  to.fromArray(line, a + 3).lerp(other.at.fromArray(line, b + 3), share);
+}
 
 const ONE = new Vector3(1, 1, 1);
 export const asMatrix = ({ at, turn }: Place, into = new Matrix4()) => into.compose(at, turn, ONE);

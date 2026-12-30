@@ -78,6 +78,7 @@ def attempt(designs: Designs, design: Design, version: Version, asked: dict[str,
         "things": [{**{key: one[key] for key in ("name", "shape", "size", "grams")}, **({"fixed": True} if one["fixed"] else {})} for one in asked["things"]],
         "drives": [_driven(parts, one, peak, tried) for one, peak in zip(drives, tried.peaks, strict=True)],
         "found": _found(parts, asked, drives, tried),
+        "lines": [{"name": one["name"], "kind": one.get("kind", "magnet")} for one in (*asked["springs"], *asked["magnets"])],
         "marks": [mark for one in tried.marks if (mark := _mark(parts, asked["things"], one))][:40],
         "notes": notes + _notes(parts, asked, tried), "took": round(time.monotonic() - begun, 1), "asked": asked,
         "ends": [{"thing": one["name"], "at": [round(float(side), 1) + 0.0 for side in tried.things[-1, at, :3]]} for at, one in enumerate(asked["things"])],
@@ -331,7 +332,8 @@ def _found(parts: Sequence[Part], asked: dict[str, Any], drives: Sequence[dict[s
     if asked["base"]["kind"] != "held":
         far = tried.whole[-1, :3] - tried.whole[0, :3]
         ahead = turned(tried.whole[-1, 3:]) @ turned(tried.whole[0, 3:]).T
-        found.append(f"The base ended {far[0]:.0f} mm along x and {far[1]:.0f} mm along y from where it began, {far[2]:+.0f} mm in height, turned by {np.degrees(np.arctan2(ahead[1, 0], ahead[0, 0])):.0f}°.")
+        x, y, up, turn = (round(float(one)) + 0 for one in (*far, np.degrees(np.arctan2(ahead[1, 0], ahead[0, 0]))))
+        found.append(f"The base ended {x} mm along x and {y} mm along y from where it began, {up:+d} mm in height, turned by {turn}°.")
     for one, most, mean, work in zip(drives, tried.peaks, tried.means, tried.work, strict=True):
         label = (parts[one["part"]].bends or {})["label"]
         if one["amps"] is not None:

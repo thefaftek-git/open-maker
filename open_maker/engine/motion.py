@@ -105,11 +105,11 @@ def _bytes(where: Path, most: int) -> bytes:
 
 
 def _read(said: dict[str, Any], content: bytes, parts: int, things: int, drives: int, springs: int = 0, magnets: int = 0) -> Tried:
-    frames, its_parts, its_things, _ = (int(one) for one in np.frombuffer(content, "<u4", 4))
-    if (its_parts, its_things) != (parts, things) or frames < 2 or len(content) != 16 + 4 * frames * (1 + 7 + parts + 7 * things):
+    frames, its_parts, its_things, lines = (int(one) for one in np.frombuffer(content, "<u4", 4))
+    if (its_parts, its_things, lines) != (parts, things, springs + magnets) or frames < 2 or len(content) != 16 + 4 * frames * (1 + 7 + parts + 7 * things + 6 * lines):
         raise ValueError
-    times, whole, joints, thing = np.split(np.frombuffer(content, "<f4", offset=16).astype(np.float64), np.cumsum([frames, 7 * frames, parts * frames]))
-    if not all(np.isfinite(one).all() for one in (times, whole, joints, thing)):
+    times, whole, joints, thing, drawn = np.split(np.frombuffer(content, "<f4", offset=16).astype(np.float64), np.cumsum([frames, 7 * frames, parts * frames, 7 * things * frames]))
+    if not all(np.isfinite(one).all() for one in (times, whole, joints, thing, drawn)):
         raise ValueError
 
     def met(one: dict[str, Any]) -> dict[str, Any]:

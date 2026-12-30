@@ -412,6 +412,11 @@ def test_springs_bands_and_cords_pull_as_they_should(machine: Machine, kind: str
     assert found["ends"][0]["at"][2] == pytest.approx(ends, abs=1.5)
     long, hardest = re.search(r"Line was between \d+ and (\d+) mm long, and pulled with up to ([\d.]+) N", " ".join(found["found"])).groups()  # type: ignore[union-attr]
     assert float(long) >= 700 - ends - 1 and float(hardest) >= pulls * 0.98
+    # The page draws it: behind the things the file has both ends of the line in each frame.
+    _, body, _ = page.answer(machine[0], f"/api/designs/{machine[1].id}/1/trials/{found['id']}.bin") or ("", b"", {})
+    frames, parts, things, lines = (int(one) for one in np.frombuffer(body, "<u4", 4))
+    last = np.frombuffer(body, "<f4", offset=16)[-6:]
+    assert (things, lines) == (1, 1) and found["lines"] == [{"name": "Line", "kind": kind}] and last.tolist() == pytest.approx([0, -1000, 700, 0, -1000, ends], abs=1.5)
 
 
 @needs_box
@@ -466,3 +471,27 @@ def test_a_motor_draws_the_current_that_its_torque_takes(machine: Machine) -> No
 def test_what_pulls_and_flows_is_read_with_care(machine: Machine, asked: dict[str, Any], says: str) -> None:
     with pytest.raises(MakerError, match=says):
         run(machine, **asked)
+
+
+CUPS = '''from build123d import *
+PARAMS = {"deep": {"value": 30, "min": 20, "max": 40, "step": 5, "label": "Depth"}}
+
+
+def build(p):
+    cup = Pos(0, 0, 20) * Box(60, 60, 40) - Pos(0, 0, 20 + 40 - p["deep"]) * Box(50, 50, 40)
+    return {"Left": Pos(-50, 0, 0) * cup, "Right": Pos(50, 0, 0) * cup}
+'''
+
+
+@needs_box
+def test_two_hollow_parts_are_split_at_once_without_harm(tmp_path: Path) -> None:
+    designs = Designs(tmp_path / "designs", b"k" * 32)
+    design = designs.new("Cups")
+    engine = Native()
+    try:
+        version = designs.add(design, engine.draw(CUPS, None), "x")
+    finally:
+        engine.close()
+    ball = {"shape": "ball", "size": 20, "grams": 10}
+    found = work.attempt(designs, design, version, read({**SAID, "seconds": 1, "things": [{**ball, "name": "One", "at": [-50, 0, 80]}, {**ball, "name": "Other", "at": [50, 0, 80]}]}))
+    assert [one["at"][2] for one in found["ends"]] == pytest.approx([20, 20], abs=1)  # each lies on the floor of its cup, and not on a lid that isn't there

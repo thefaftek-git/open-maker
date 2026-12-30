@@ -1,15 +1,16 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Profiler } from "react";
-import { Box3, Matrix4, Quaternion, Vector3 } from "three";
+import { Box3, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import type { BuiltRevision } from "../api/types";
 import type { Parts } from "../parts";
 import type { PartOfDesign } from "../parts/pose";
 import { Stage } from "../viewer/Stage";
 import type { ViewProps } from "../viewer/View";
-import { between, jointsAt, readMotion, sightOf, thingAt, wholeAt } from "./motion";
+import { between, jointsAt, lineAt, readMotion, sightOf, thingAt, wholeAt } from "./motion";
 import { Run } from "./run";
 import { readTrials, type Thing, type Trial, type TrialsSaid } from "./said";
+import { stretch } from "./Things";
 import { TimeLine } from "./TimeLine";
 import { TrialsCard } from "./TrialsCard";
 import { useTrials, type Trials } from "./useTrials";
@@ -65,6 +66,23 @@ describe("the motion", () => {
     ["a turn that makes it larger", bytes({ whole: changed(motion.whole, 3, 2) })],
     ["a turn that is none", bytes({ thing: changed(motion.thing, 3, 0) })],
   ])("refuses %s", (_, broken) => expect(readMotion(broken)).toBeNull());
+
+  it("has both ends of a spring in each frame, and where they are in between", () => {
+    const plain = new Uint8Array(bytes({ head: [3, 2, 1, 1] }));
+    const ends = new Float32Array([0, 0, 100, 0, 0, 50, 0, 0, 100, 0, 0, 40, 0, 0, 100, 20, 0, 40]); // one end stays, the other sinks and then goes aside
+    const sprung = readMotion(new Uint8Array([...plain, ...new Uint8Array(ends.buffer)]).buffer)!;
+    expect([sprung.lines, sprung.line.length]).toEqual([1, 18]);
+    const [from, to] = [new Vector3(), new Vector3()];
+    lineAt(sprung, 0, between(sprung, 0.5), from, to);
+    expect([from.toArray(), to.toArray()]).toEqual([[0, 0, 100], [0, 0, 45]]);
+    lineAt(sprung, 0, between(sprung, 1.5), from, to);
+    expect(to.toArray()).toEqual([10, 0, 40]);
+    expect(readMotion(new Uint8Array([...plain, ...new Uint8Array(ends.buffer).slice(4)]).buffer)).toBeNull();
+    const bar = new Mesh();
+    stretch(bar, new Vector3(0, 0, 100), new Vector3(0, 0, 20));
+    expect([bar.position.toArray(), round(bar.scale.toArray())]).toEqual([[0, 0, 60], [1, 80, 1]]);
+    expect(round(new Vector3(0, 1, 0).applyQuaternion(bar.quaternion).toArray())).toEqual([0, 0, -1]);
+  });
 
   it("has what lies between two frames", () => {
     expect([-1, 0, 0.25, 1, 1.5, 2, 9].map((at) => between(motion, at)).map(({ first, second, share }) => [first, second, share])).toEqual([[0, 1, 0], [0, 1, 0], [0, 1, 0.25], [1, 2, 0], [1, 2, 0.5], [1, 2, 1], [1, 2, 1]]);
