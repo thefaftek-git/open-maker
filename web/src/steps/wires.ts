@@ -1,4 +1,4 @@
-import { long } from "../lib/units";
+import { long, units } from "../lib/units";
 import { useMemo } from "react";
 import { useDark } from "../start/look";
 import { isHex, reach } from "../themes/oklch";
@@ -40,8 +40,9 @@ export const endsOf = ({ from, to }: Wire): Place[] => [from.at, to.at].filter((
 /** “380 mm”: what to cut, rounded up to a whole centimetre. */
 export const saysLong = (mm: number) => long(Math.ceil(Math.round(mm) / 10) * 10, 0);
 
-/** What one buys: rounded up to a tenth of a metre. The server says the same (`open_maker/steps/wires.py`). */
+/** What one buys: rounded up to a tenth of a metre. The server says the same (`open_maker/steps/wires.py`). With inches it is half a foot. */
 const metres = (mm: number) => Math.ceil(Math.round(mm) / 100) / 10;
+const toBuy = (mm: number) => (units() === "in" ? `${Math.ceil(mm / 152.4 - 1e-6) / 2} ft` : `${metres(mm)} m`);
 
 /** “12 AWG red: 1.4 m”. Wires with the same words are added up, like the things that the steps need. One whose length nobody knows is counted. */
 export function wiresToBuy(wires: Wire[]): string[] {
@@ -52,6 +53,6 @@ export function wiresToBuy(wires: Wire[]): string[] {
   }
   return [...all.values()].map(({ name, long, measured, others }) => {
     if (!measured) return `${others > 1 ? `${others} × ` : ""}${name}`;
-    return `${name}: ${metres(long)} m${others ? `, and ${others} more without a length` : ""}`;
+    return `${name}: ${toBuy(long)}${others ? `, and ${others} more without a length` : ""}`;
   });
 }

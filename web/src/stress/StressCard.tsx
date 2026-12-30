@@ -7,7 +7,7 @@ import { twoDigits, useBend, type Bend } from "./bend";
 import type { Test } from "./said";
 import { TONES, topOf } from "./tones";
 import type { Stress } from "./useStress";
-import { saysMoves, saysMpa, saysNewtons, takes, VERDICTS } from "./words";
+import { pushes, saysMoves, saysMpa, saysNewtons, takes, VERDICTS } from "./words";
 import "./stress.css";
 
 export interface StressCardProps {
@@ -128,7 +128,7 @@ function Signs({ test: { loads, holds } }: { test: Test }) {
     <div>
       <h3>In the picture</h3>
       <ul className="signs">
-        {loads.slice(0, LISTED).map(({ force }, at) => <li key={at}><Sign d="M4 12h15M14 7l5 5-5 5" /><span>Pushes with {saysNewtons(Math.hypot(...force))} <span className="soft">{["X", "Y", "Z"].map((axis, side) => `${axis}\u00a0${round(force[side]!)}`).join(", ")}</span></span></li>)}
+        {loads.slice(0, LISTED).map(({ force }, at) => <li key={at}><Sign d="M4 12h15M14 7l5 5-5 5" /><span>Pushes with {saysNewtons(Math.hypot(...force))} <span className="soft">{["X", "Y", "Z"].map((axis, side) => `${axis}\u00a0${round(pushes(force[side]!))}`).join(", ")}</span></span></li>)}
         {loads.length > LISTED ? <li><Sign d="M4 12h15M14 7l5 5-5 5" />and {loads.length - LISTED} more</li> : null}
         {kinds.map(([kind, many]) => <li key={kind}><Sign d={SIGNS[kind]} full />{HOLDS[kind]}{many > 1 ? `, at ${many} places` : ""}</li>)}
       </ul>

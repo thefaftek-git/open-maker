@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Filament } from "../api/types";
 import { Icon, IconButton } from "../components/Icon";
 import { useEscape } from "../lib/keyboard";
+import { useUnits } from "../lib/units";
 import { fileName } from "../lib/words";
 import { asText, inWords, needsOf } from "./needs";
 import type { Said, Wire } from "./said";
@@ -27,6 +28,7 @@ export interface StepsCardProps extends ForSteps {
 
 /** At the right of the design: the steps, or what one needs for them. */
 export function StepsCard({ steps, right, rests, onClose, title, filament, onAsk }: StepsCardProps) {
+  useUnits(); // the wire to buy is said in it
   const [list, setList] = useState(false);
   const { said, trouble, version, names, walk } = steps;
   useEscape(onClose);
