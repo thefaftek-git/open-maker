@@ -964,6 +964,19 @@ class Designs:
     def version(self, design: Design, number: Any) -> Version:
         if type(number) is not int or not any(one["number"] == number for one in design.versions):
             raise MakerError(404, "unknown_version", "This design has no such version.")
+        was = design.folder
+        try:
+            return self._version(design, number)
+        except MakerError:
+            # Somebody may have moved or deleted the design in this very moment, and then its files were only half there.
+            with design.lock:
+                pass
+            now_ = self.open(design.id)  # says so itself when it is deleted
+            if now_.folder == was:
+                raise
+            return self._version(now_, number)
+
+    def _version(self, design: Design, number: int) -> Version:
         folder = design.folder / str(number)
         about = _read(design.folder, str(number), "version.json")
         try:

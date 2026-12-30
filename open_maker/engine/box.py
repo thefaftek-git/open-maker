@@ -305,7 +305,7 @@ class Box:
         self.root = Path(self._folder.name).resolve()
         self._request, self._result = self.root / "request.json", self.root / "result.json"
         self.stl, self.step = self.root / "part.stl", self.root / "part.step"
-        self.exact = self.root / "drawn.real"  # what the program drew itself, as exactly as the parts of a STEP file are kept
+        self.exact = self.root / "drawn.real"  # its name in here only: what the program drew itself, as exactly as the parts of a STEP file are kept
         self._draws = ""  # the program that it draws again and again
         self._real = False  # it draws with parts of a STEP file
         try:

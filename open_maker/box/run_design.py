@@ -411,11 +411,15 @@ def _files(given: dict):  # noqa: ANN202
     return FILES_HERE["files"]
 
 
+BESIDE = 1000  # made/drawn.py
+
+
 def _keep_drawn(given, path: str) -> None:  # noqa: ANN001
     """What the program drew itself, kept as exactly as the parts of a STEP file are (``box_reading/exact.py``): for whoever loads a part.
 
-    Each named part has the number of its place in the program, from 1. One that is made of parts of a STEP file is left out: those lie
-    with their file. A design in one piece is part 1.
+    Each named part has the number of its place in the program, from 1. A design in one piece is part 1. Of one that is made of parts of
+    a STEP file, those lie with their file, and what the program drew beside them is here: the first such thing of the part in place 3
+    is number 3001, the next one 3002 (``BESIDE``).
     """
 
     import io
@@ -430,9 +434,14 @@ def _keep_drawn(given, path: str) -> None:  # noqa: ANN001
 
     named = [(name, one["shape"] if isinstance(one, dict) else one) for name, one in given.items()] if isinstance(given, dict) else [("", given)]
     about, clouds, around, shapes = [], [], [], []
+    each_one = []
     for number, (name, one) in enumerate(named, 1):
-        if _with_real_ones(one):
-            continue
+        some = _with_real_ones(one)
+        if some:
+            each_one += [(number * BESIDE + at, name, drawn) for at, drawn in enumerate((drawn for drawn in some if not hasattr(drawn, "runs")), 1)]
+        else:
+            each_one.append((number, name, one))
+    for number, name, one in each_one:
         shape = _solid(one, f'The part "{name}" must be').wrapped
         points, corners = reshape.mesh(shape)
         solids, volume, valid = reshape.weighed(shape)

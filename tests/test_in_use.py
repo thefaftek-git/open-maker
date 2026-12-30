@@ -247,6 +247,30 @@ def test_what_is_found_out_goes_where_the_design_is_by_then(maker: Maker, machin
     assert began.over and began.trouble == "" and not was.exists()
 
 
+def test_a_version_read_in_the_moment_its_design_goes_is_told_what_happened(maker: Maker, machine_there: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its folder is half gone for an instant then. That reads as damaged files, which it isn't."""
+
+    design, version = machine_there
+    read, does = maker.designs._version, []
+
+    def half_gone(design_: Any, number: int) -> Any:
+        if does:
+            does.pop()()
+            raise MakerError(404, "unknown_version", "This version's files are damaged.")
+        return read(design_, number)
+
+    monkeypatch.setattr(maker.designs, "_version", half_gone)
+    maker.designs.new_folder(FIRST, "", "Machines")
+    does.append(lambda: maker.designs.put(design, FIRST, "Machines"))
+    assert maker.designs.version(design, version.number).folder.parent.parent.name == "Machines"
+    does.append(lambda: None)  # and when nothing has happened to it, they are damaged
+    with pytest.raises(MakerError, match="are damaged"):
+        maker.designs.version(design, version.number)
+    does.append(lambda: maker.designs.delete(design))
+    with pytest.raises(MakerError, match="is deleted"):
+        maker.designs.version(design, version.number)
+
+
 def test_two_windows_with_two_designs_dont_take_the_turn_from_each_other(maker: Maker, machine_there: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     design, version = machine_there
     draws_ = Draws()

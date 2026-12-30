@@ -310,3 +310,41 @@ def test_a_design_in_one_piece_is_cut_as_its_only_part(drawn: tuple[Designs, Nat
     pieces, shapes, _ = cut.to_cut(designs, single, second, engine)
     (row,) = cutting.cut_list(pieces, shapes)
     assert row["name"] == "Bar" and row["kind"] == "bar" and row["length_mm"] == 100
+
+
+MIXED = """from build123d import *
+PARAMS = {}
+
+
+def build(p):
+    cover = Pos(0, 500, 0) * (Box(120, 60, 3) - Cylinder(4, 9))
+    return {"Frame": [step("cases.step"), cover, Pos(0, 600, 0) * Box(150, 20, 20)], "Lid": Pos(0, 700, 0) * Box(90, 50, 2)}
+"""
+
+
+@needs_box
+def test_what_was_drawn_beside_parts_of_a_file_is_cut_too(cases: tuple[Designs, Design, Version]) -> None:
+    from open_maker.box import run_design
+    from open_maker.made import cut, drawn
+    from open_maker.parts import cutting
+
+    assert run_design.BESIDE == drawn.BESIDE > run_design.MOST_PARTS
+    designs, first, _ = cases
+    design = designs.new("Mixed")
+    place = design.folder / "files" / "0123456789ab"
+    shutil.copytree(first.folder / "files" / "0123456789ab", place)
+    brought.Item(place.name, "cases.step", "model", file="cases.step", place=place).keep()
+    engine = Native()
+    try:
+        version = designs.add(design, engine.draw(MIXED, None, files=brought.files_of(design)), "x")
+        (version.folder / drawn.BEFORE).write_bytes(b"of an older Open Maker")
+        pieces, shapes, _ = cut.to_cut(designs, design, version, engine)
+    finally:
+        engine.close()
+    assert not (version.folder / drawn.BEFORE).exists() and (version.folder / drawn.DRAWN).is_file()
+    mine = sorted((one.number, one.name, one.group) for one in pieces if one.file == drawn.DRAWN)
+    assert mine == [(1001, "Frame", "Frame"), (1002, "Frame", "Frame"), (2, "Lid", "Lid")] or mine == [(2, "Lid", "Lid"), (1001, "Frame", "Frame"), (1002, "Frame", "Frame")]
+    rows = cutting.cut_list(pieces, shapes)
+    sheets = {(row["name"], row["thickness_mm"], tuple(sorted(row["size_mm"]))) for row in rows if row["kind"] == "sheet"}
+    assert {("Frame", 3, (60, 120)), ("Lid", 2, (50, 90))} <= sheets and ("Plate", 4, (40, 200)) in sheets  # and those of the file as before
+    assert any(row["kind"] == "bar" and row["name"] == "Frame" and row["length_mm"] == 150 for row in rows)

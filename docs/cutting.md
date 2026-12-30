@@ -8,6 +8,7 @@ Parts that are flat plates become DXF files for a laser, a waterjet or a router,
 - **Nothing that the box says is believed unread** (`open_maker/engine/cutting.py`). It gives back numbers and a few known words. Each loop has to be closed, and area times thickness has to hold the whole part. One part on which the CAD kernel hangs costs only itself.
 - **The drawing is written outside of the box** (`open_maker/parts/cutting.py`): real lines, arcs and circles, in millimetres, 1:1, with the lower left corner at 0,0. Any other curve is a fine polyline.
 - **The same drawing is written once.** Parts with the same shape, thickness and material share a file, also when one is the mirror image of the other. The list says how many to turn over.
+- **A named part may hold both kinds.** Where your AI drew a cover beside the parts of a STEP file and gave them one name, the cover is cut too. For that the version is drawn once more the first time, and the exact shapes stay beside it (`drawn-2.real`).
 - **Names come from a stranger's file.** In the list no cell can begin a formula, and a file name has only letters, digits and a few signs.
 
 Who says what a part is made as (`Piece.how`) wins, as long as the shape allows it. Otherwise the shape decides: a plate is at most half as thick as it is wide. A long, plain strip counts as a bar.

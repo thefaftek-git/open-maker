@@ -17,7 +17,7 @@ from ..files import file_name
 from ..parts import cutting
 from ..parts.cutting import Piece
 from ..parts.page import saved_as
-from .drawn import DRAWN, exact
+from .drawn import DRAWN, exact, number
 from .weigh import weighed
 
 ASKED = re.compile(r"/api/designs/([a-z0-9-]+)/(\d+)/cut\.zip\Z")
@@ -61,8 +61,15 @@ def to_cut(designs: Designs, design: Design, version: Version, engine: Engine | 
     program drew itself: for these ``engine`` draws the version once more, the first time, to have their exact shapes (``drawn.py``)."""
 
     found = weighed(design, version, designs.triangles(design, version))
-    mixed = {one.whose for one in found.pieces if one.file}  # a named part with parts of a file in it: what was drawn beside them isn't cut from here
-    many = Counter((one.file or DRAWN, one.number if one.file else one.whose + 1, one.name, one.whose, (one.row or {}).get("material", ""), (one.row or {}).get("how", "")) for one in found.pieces if one.file or one.whose not in mixed)
+    mixed, beside = {one.whose for one in found.pieces if one.file}, Counter[int]()  # a named part with parts of a file in it, and what was drawn beside them
+
+    def which(one: Any) -> tuple[str, int]:
+        if one.file:
+            return one.file, one.number
+        beside[one.whose] += one.whose in mixed
+        return DRAWN, number(one.whose, beside[one.whose])
+
+    many = Counter((*which(one), one.name, one.whose, (one.row or {}).get("material", ""), (one.row or {}).get("how", "")) for one in found.pieces)
     if not version.parts:  # a design in one piece is its only part
         pieces = [Piece(DRAWN, 1, design.title, design.title, 1, "", "")]
     else:
