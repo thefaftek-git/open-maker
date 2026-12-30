@@ -23,7 +23,8 @@ export function Things({ run, trial }: { run: Run; trial: Trial }) {
       });
       lines.current.forEach((line, one) => {
         if (!line) return;
-        line.visible = run.trial === trial && run.line(one, from, to);
+        const reach = trial.lines?.[one]?.reach;
+        line.visible = run.trial === trial && run.line(one, from, to) && (reach === undefined || from.distanceTo(to) <= NEAR * reach);
         if (line.visible) stretch(line, from, to);
       });
       invalidate();
@@ -50,6 +51,8 @@ export function Things({ run, trial }: { run: Run; trial: Trial }) {
 
 /** A spring is steel, a band is rubber, a cord is dark, and the pull of a magnet is the one thing here that isn't there: it is red. */
 const TONE_OF_LINE = { spring: "#8d949c", elastic: "#c9a227", cord: "#3b3b38", magnet: "#c8452f" } as const;
+/** So many times its reach a magnet still pulls enough to be worth drawing: a hundredth of its force is left there. */
+const NEAR = 9;
 const UP = new Vector3(0, 1, 0);
 const along = new Vector3();
 

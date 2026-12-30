@@ -42,7 +42,7 @@ export interface Trial {
   marks: { at: number; says: string }[];
   notes: string[];
   /** What pulls without touching, and is drawn as a line between its two ends. Older trials have none. */
-  lines?: { name: string; kind: "spring" | "elastic" | "cord" | "magnet" }[];
+  lines?: { name: string; kind: "spring" | "elastic" | "cord" | "magnet"; /** Of a magnet, in mm: where a quarter of its pull is left. It is drawn only near that. */ reach?: number }[];
   /** What came out beside the forces, a sentence each: where a base went, what a motor drew, how far a spring was pulled. Older trials have none. */
   found?: string[];
 }
@@ -74,7 +74,7 @@ const isTrial = (one: Record<string, unknown>) =>
   && all(one.marks, ({ at, says }) => is.amount(at) && is.text(says))
   && Array.isArray(one.notes) && one.notes.every(is.text)
   && (one.found === undefined || (Array.isArray(one.found) && one.found.every(is.text)))
-  && (one.lines === undefined || all(one.lines, ({ name, kind }) => is.text(name) && ["spring", "elastic", "cord", "magnet"].includes(kind as string)));
+  && (one.lines === undefined || all(one.lines, ({ name, kind, reach }) => is.text(name) && ["spring", "elastic", "cord", "magnet"].includes(kind as string) && (reach === undefined || is.amount(reach))));
 
 /** Nothing is drawn or said before all of it was looked at. */
 export function readTrials(answer: unknown): TrialsSaid {
