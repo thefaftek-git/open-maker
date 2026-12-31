@@ -3,6 +3,7 @@ import type { Health } from "../api/types";
 import { OUR_APP } from "../shell/places";
 import type { Maker } from "../state";
 import { GettingReady } from "./GettingReady";
+import { CALLED } from "../lib/hosted";
 
 interface WhyNotProps {
   health: Health | null;
@@ -36,9 +37,9 @@ export function WhyNot({ health, does, onSettings, box = false, left = null, wel
 function UsedUp({ ownKey, stays, onSettings }: { ownKey: boolean; stays: string; onSettings: () => void }) {
   return (
     <div className="under-box used-up" role="status">
-      <p>You’ve used all of your credits.{stays} {ownKey ? "Continue here with your own API key, or in the free app with your own AI." : "Continue in the free app with your own AI."}</p>
+      <p>You’ve used all of your credits.{stays} {CALLED ? `There are new ones on the first of next month.${ownKey ? " Until then you can go on with your own API key." : ""}` : ownKey ? "Continue here with your own API key, or in the free app with your own AI." : "Continue in the free app with your own AI."}</p>
       {ownKey ? <button type="button" className="done" onClick={onSettings}>Use your own API key</button> : null}
-      <a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a>
+      {CALLED ? null : <a className="done" href={OUR_APP} target="_blank" rel="noopener noreferrer">Get the free app</a>}
     </div>
   );
 }

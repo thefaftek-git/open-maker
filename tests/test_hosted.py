@@ -475,3 +475,30 @@ def test_what_is_the_same_for_everybody_is_marked_and_what_somebody_always_wants
     own = always("I print in PETG.")
     assert beginning("Draw." + own, own, shared=True) == [{"type": "text", "text": "Draw.", "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": own}]
     assert beginning("Draw.", "", shared=True) == [{"type": "text", "text": "Draw.", "cache_control": {"type": "ephemeral"}}] and beginning("Draw." + own, own, shared=False) == "Draw." + own
+
+
+# A changed version that somebody else offers
+
+
+def test_somebody_elses_version_goes_by_its_own_name_and_leads_to_its_own_source(front: Front, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("OPEN_MAKER_NAME", " The  Workshop ")
+    monkeypatch.setenv("OPEN_MAKER_SOURCE", "https://github.com/somebody/open-maker/tree/" + "a" * 40)
+    made = Maker(tmp_path / "designs", tmp_path / "settings")
+    about = made.about()
+    made.engine.close()
+    assert about["ais"][0]["name"] == "The Workshop's AI" and about["print_page"] is None
+    assert about["source"] == "https://github.com/somebody/open-maker/tree/" + "a" * 40
+    assert hosted.says(MakerError(404, "x", "Open Maker has no such address.")) == "The Workshop has no such address."
+    monkeypatch.setenv("OPEN_MAKER_SOURCE", "javascript:alert(1)")
+    assert hosted.source(SOURCE).startswith("https://github.com/afterlight-engineering/")
+
+
+def test_a_server_says_how_long_a_drawing_may_take_and_whether_one_is_sketched_first(front: Front, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert hosted.wall_seconds() == 60 and not hosted.sketches()
+    monkeypatch.setenv("OPEN_MAKER_WALL", "120")
+    monkeypatch.setenv("OPEN_MAKER_SKETCHES", "1")
+    assert hosted.wall_seconds() == 120 and hosted.sketches()
+    monkeypatch.setenv("OPEN_MAKER_WALL", "99999")
+    assert hosted.wall_seconds() == 60
+    monkeypatch.setenv("OPEN_MAKER_HOSTED", "0")
+    assert hosted.wall_seconds() == 120 and hosted.sketches() and hosted.name() == ""

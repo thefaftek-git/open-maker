@@ -119,7 +119,7 @@ class AIs:
         if known:
             return {**about, "name": known.name, "get": known.get, "sign_in": known.sign_in, "logo": known.logo}
         if self.key.included:
-            return {**about, "name": "Open Maker's AI"}
+            return {**about, "name": f"{hosted.name() or 'Open Maker'}'s AI"}
         if id_ == "api-key":
             return {**about, "name": "Your own API key", "get": "https://platform.claude.com/settings/keys", "can_forget": bool(self.settings.get("api_key"))}
         if id_ == "local":
@@ -131,7 +131,7 @@ class AIs:
         if id_ in self._testing:
             return "testing", "Testing it: it draws a small cube."
         if self.key.included:
-            return ("ready", "It is included.") if self.key.key() else ("no_key", "Open Maker's AI isn't here right now. Try it again later.")
+            return ("ready", "It is included.") if self.key.key() else ("no_key", f"{hosted.name() or 'Open Maker'}'s AI isn't here right now. Try it again later.")
         if id_ == "api-key" and not self.key.key():
             return "no_key", "Needs a key from Anthropic's Console. It is kept in a file on this computer that only you can read, and Anthropic bills you."
         if id_ == "local" and not self.local.address():

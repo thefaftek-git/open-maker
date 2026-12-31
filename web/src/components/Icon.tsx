@@ -1,3 +1,4 @@
+import { CALLED } from "../lib/hosted";
 /** One pen with round ends, on a square of 24. The signs of the list stand in shell/signs.tsx, and are drawn with it too. */
 const PATHS = {
   plus: "M12 5.5v13M5.5 12h13",
@@ -55,11 +56,20 @@ export function Drawn({ d, size, dots = false }: { d: string; size?: SignSize; d
 export const Icon = ({ name, size }: { name: IconName; size?: SignSize }) => <Drawn d={PATHS[name]} size={size} />;
 
 /** Open Maker itself: our sun while it is being printed. Around it is the same air as around a sign, so it stands in line with them. The same drawing is in index.html, on our home page (see AGENTS.md), and in docs/brand for larger sizes. */
-export const OpenMaker = () => (
+export const OpenMaker = () => CALLED ? <Cube /> : (
   <svg className="icon sun" viewBox="-1 -1 18 18" aria-hidden="true">
     <circle cx="8" cy="9" r="7" fill="#ffe9a8" />
     <path d="M1.07 8H10V11H14.71A7 7 0 0 1 1.07 8Z" fill="#ffc21a" />
     <path className="nozzle" d="M7 0H13V4L11 6H9L7 4Z" />
+  </svg>
+);
+
+/** What stands in its place where somebody else offers a changed version (`lib/hosted.ts`). */
+const Cube = () => (
+  <svg className="icon sun" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M8 1 14 4.5 8 8 2 4.5Z" fill="#8fc1b5" />
+    <path d="M2 4.5 8 8V15L2 11.5Z" fill="#437d73" />
+    <path d="M14 4.5 8 8V15L14 11.5Z" fill="#265a52" />
   </svg>
 );
 

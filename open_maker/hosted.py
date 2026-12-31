@@ -8,6 +8,10 @@ line none of the others counts:
     OPEN_MAKER_ACCOUNT_OUT=/you             where the word "Account" in the window leads
     OPEN_MAKER_TYPED=/typed                 where the window asks once for what somebody typed before they signed in. It's sent by itself
     OPEN_MAKER_BELOW=/design                the browser sees the page below this address, and whatever stands in front takes it away again
+    OPEN_MAKER_WALL=120                     how many seconds a drawing may take, instead of 60
+    OPEN_MAKER_SKETCHES=1                   a small model draws a rough picture first, as it does on a computer of one's own
+    OPEN_MAKER_NAME=The Workshop            somebody else offers a changed version, under a name of their own (TRADEMARKS.md). Friends do so in ``friends/``
+    OPEN_MAKER_SOURCE=https://…             where the source code of that changed version lies. It counts before the next one
     OPEN_MAKER_COMMIT=0123abc…              the commit that runs, all 40 characters. "Source code of this version" leads there, as section 13 of the licence asks
 
 Whoever stands in front answers the one for what was typed, to a POST, with ``{"data": {"words": "..."}}`` or ``null``, and never twice with the
@@ -72,6 +76,25 @@ def own_key() -> bool:
     return on() and os.environ.get("OPEN_MAKER_OWN_KEY") == "1"
 
 
+def name() -> str:
+    """What it's called when somebody else offers it. Empty when it is ours."""
+
+    return " ".join(os.environ.get("OPEN_MAKER_NAME", "").split())[:40] if on() else ""
+
+
+def wall_seconds() -> float:
+    """How long a person waits before a drawing is stopped."""
+
+    if not on():
+        return 120.0
+    said = os.environ.get("OPEN_MAKER_WALL", "")
+    return float(said) if re.fullmatch("[1-9][0-9]{1,2}", said) else 60.0
+
+
+def sketches() -> bool:
+    return not on() or os.environ.get("OPEN_MAKER_SKETCHES") == "1"
+
+
 def below() -> str:
     """What stands before every address that a browser gets: "/design", or nothing."""
 
@@ -84,6 +107,9 @@ def source(usual: str) -> str:
 
     if not on():
         return usual
+    theirs = os.environ.get("OPEN_MAKER_SOURCE", "")
+    if re.fullmatch(r"https://[\w.~/%@+-]+", theirs, re.ASCII):
+        return theirs
     commit = os.environ.get("OPEN_MAKER_COMMIT", "")
     return f"{usual.rpartition('/')[0]}/{commit if re.fullmatch('[0-9a-f]{40}', commit) else 'web'}"
 
@@ -120,7 +146,8 @@ def may_ask(path: str) -> None:
 
 
 def says(exc: MakerError) -> str:
-    return INSTEAD.get(exc.code, str(exc)) if on() else str(exc)
+    said = INSTEAD.get(exc.code, str(exc)) if on() else str(exc)
+    return said.replace("Open Maker", name()) if name() else said
 
 
 class Who(NamedTuple):

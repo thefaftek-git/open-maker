@@ -109,7 +109,7 @@ class ApiKey:
         """A rough picture within seconds, from a small model, while the large one thinks about the real drawing. Only for a design that
         has nothing yet and no files of the person's, and only with their own key. It is a help and nothing more: if it fails, nobody hears of it."""
 
-        if not SKETCHER or self.included or hosted.on() or turn.design.versions or (turn.design.folder / "files").is_dir() or not turn.message.strip():
+        if not SKETCHER or not hosted.sketches() or turn.design.versions or (turn.design.folder / "files").is_dir() or not turn.message.strip():
             return False
 
         def draw() -> None:

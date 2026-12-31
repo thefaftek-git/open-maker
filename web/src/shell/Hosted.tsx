@@ -5,6 +5,7 @@ import { OneLine } from "../components/YourAI";
 import { said, type Maker } from "../state";
 import { Sign } from "./signs";
 import { Usage } from "./Usage";
+import { CALLED } from "../lib/hosted";
 
 /** What the settings say when Open Maker runs on our server and not on the person's own computer (`open_maker/hosted.py`). */
 
@@ -33,7 +34,7 @@ export function IncludedAI({ health, does, onChanged }: { health: Health; does: 
                 <small className={theirs && ai.state === "failed" ? "red" : undefined}>{!theirs ? "Then Anthropic bills you, and none of your credits are used." : ai.state === "ready" ? "In use. It works." : ai.says}</small>
               </p>
               {theirs ? <button type="button" className="done" onClick={() => use("")}>Remove</button> : <button type="button" className="link" onClick={() => setAdding(!adding)}>Add a key</button>}
-              {adding && !theirs ? <OneLine label="Key from Anthropic" secret value="" placeholder="sk-ant-…" says={<>It is kept in your own space with us until you remove it. <a className="link" href={ai.get ?? "https://platform.claude.com/settings/keys"} target="_blank" rel="noopener noreferrer">Make a key <Sign name="out" size="small" /></a></>} onSave={(key) => { setAdding(false); use(key); }} /> : null}
+              {adding && !theirs ? <OneLine label="Key from Anthropic" secret value="" placeholder="sk-ant-…" says={<>It is kept in your own space here until you remove it. <a className="link" href={ai.get ?? "https://platform.claude.com/settings/keys"} target="_blank" rel="noopener noreferrer">Make a key <Sign name="out" size="small" /></a></>} onSave={(key) => { setAdding(false); use(key); }} /> : null}
             </div>
           </div>
         </>
@@ -48,12 +49,12 @@ export function WhereTheyAre({ account, ais }: Pick<Health, "account" | "ais">) 
   const row = (name: string, says: ReactNode) => <p><b>{name}</b><small>{says}</small></p>;
   return (
     <>
-      <p className="lead">Your designs lie in your own space with us, at Afterlight Engineering.</p>
+      <p className="lead">{CALLED ? "Your designs lie on the computer of whoever invited you, in a space of your own. That person could look at them." : "Your designs lie in your own space with us, at Afterlight Engineering."}</p>
       <div className="rows">
         {row(several ? "What goes to the AI" : "What goes to Claude", (several ? "What you say goes to the model that answers. Its name stands beside the box in which you write. It gets" : "What you say goes to Claude, the AI of Anthropic:") + " your words, the files and pictures you add, and the design it works on, with its program, pictures of it, and what was said before.")}
         {row("Take them with you", "“Download” in a design has its files. In My projects you can choose several designs and download them together.")}
-        {row("Delete them", <>What you delete lies under Deleted in My projects until you remove it for good.{account ? <> You can delete your whole account under <a href={account.out}>Account</a>.</> : null}</>)}
-        {row("What goes to our shop", "“Shop” and “Order a print” open our website. Your design goes there only if you attach its file.")}
+        {row("Delete them", <>What you delete lies under Deleted in My projects until you remove it for good.{CALLED ? " To have everything of yours deleted, ask whoever invited you." : account ? <> You can delete your whole account under <a href={account.out}>Account</a>.</> : null}</>)}
+        {CALLED ? null : row("What goes to our shop", "“Shop” and “Order a print” open our website. Your design goes there only if you attach its file.")}
       </div>
     </>
   );

@@ -13,6 +13,7 @@ import { Sign, Soon, type SignName } from "./signs";
 import { Thumb } from "./Thumb";
 import type { Actions } from "./useActions";
 import { shownOf, type Listed, type Shell } from "./useShell";
+import { CALLED } from "../lib/hosted";
 
 const LAST = 7;
 
@@ -65,8 +66,8 @@ export function Sidebar({ shell: { folded, over, onFold }, place, health, design
         {row("new", "New design", place === "make" && !open, onNew)}
         {row("designs", "My projects", place === "designs", () => onGo("designs"))}
         {row("plugins", "Plugins", place === "plugins", () => onGo("plugins"), health?.plugins_busy ? <i className="fetches" role="status" aria-label="Fetching" data-hint="A plugin is being fetched" /> : undefined)}
-        {row("community", "Community", place === "community", () => onGo("community"), <Soon />)}
-        <a href={SHOP} target="_blank" rel="noopener noreferrer" data-hint="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>
+        {CALLED ? null : row("community", "Community", place === "community", () => onGo("community"), <Soon />)}
+        {CALLED ? null : <a href={SHOP} target="_blank" rel="noopener noreferrer" data-hint="Our website, in your browser"><Sign name="shop" /> <span>Shop</span> <Sign name="out" size="small" /></a>}
       </div>
       {recent.length ? (
         <>

@@ -12,7 +12,7 @@ import { CODE, ON_X, PARTS, partsOf, SHOP, type Section } from "./places";
 import { Updates } from "./Updates";
 import { WITH } from "./words";
 import { below } from "../lib/below";
-import { isHosted } from "../lib/hosted";
+import { BASED_ON, CALLED, isHosted } from "../lib/hosted";
 import { WhereTheyAre } from "./Hosted";
 
 const NAMES = Object.fromEntries(PARTS.flat()) as Record<Section, string>;
@@ -166,14 +166,14 @@ function About({ version, source }: { version: string; source: string }) {
   };
   return (
     <>
-      <p className="lead">Open Maker is made by Afterlight Engineering in Bengaluru, India. We make personalised products, from home decor to mini robots. Our AI designs them and we 3D print them ourselves.</p>
+      <p className="lead">{CALLED ? `${CALLED} is based on ${BASED_ON} by Afterlight Engineering, and was changed. They didn’t make this version and don’t stand behind it.` : "Open Maker is made by Afterlight Engineering in Bengaluru, India. We make personalised products, from home decor to mini robots. Our AI designs them and we 3D print them ourselves."}</p>
       <p className="links">
         <a href={SHOP} target="_blank" rel="noopener noreferrer">afterlight.engineering</a>
-        <a href={CODE} target="_blank" rel="noopener noreferrer">Open Maker on GitHub</a>
+        <a href={CODE} target="_blank" rel="noopener noreferrer">{BASED_ON} on GitHub</a>
         <a href={source} target="_blank" rel="noopener noreferrer">Source code of this version</a>
         <a href={ON_X} target="_blank" rel="noopener noreferrer">@openmakerapp on X</a>
       </p>
-      <p><small>Open Maker {version} beta. Copyright 2026 Opus Aether Private Limited, trading as Afterlight Engineering, and the people who contributed to it. Open source: you may change it and pass it on, under the <a href={`${CODE}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GNU AGPL, version 3</a>. It comes without any warranty. What you design with it is yours, and <a href={`${CODE}/blob/main/PERMISSIONS.md`} target="_blank" rel="noopener noreferrer">you may sell it</a>.</small></p>
+      <p><small>{BASED_ON} {version} beta. Copyright 2026 Opus Aether Private Limited, trading as Afterlight Engineering, and the people who contributed to it. Open source: you may change it and pass it on, under the <a href={`${CODE}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GNU AGPL, version 3</a>. It comes without any warranty. What you design with it is yours, and <a href={`${CODE}/blob/main/PERMISSIONS.md`} target="_blank" rel="noopener noreferrer">you may sell it</a>.</small></p>
       <details onToggle={(event) => event.currentTarget.open && read()}>
         <summary>What it is made of, and those licences</summary>
         <pre className="licences" tabIndex={0}>{licences || "Reading them"}</pre>

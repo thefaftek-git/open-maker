@@ -7,6 +7,7 @@ import { creditsOf, percent } from "../lib/credits";
 import { askAgain, canUpgrade, logsOut, useMe, useWaitsForMe, type Me } from "../lib/me";
 import { CODE, CONTACT, OUR_APP, PRICING, type Section } from "./places";
 import { Sign, type SignName } from "./signs";
+import { CALLED } from "../lib/hosted";
 
 const WRONG = "Something went wrong. Please try again.";
 
@@ -50,13 +51,12 @@ export function AccountRow({ health, onSettings, onGone }: AccountRowProps) {
               <button type="button" onClick={goes()}><Sign name="settings" /> <b>Settings</b></button>
               {link("account", "Account", out)}
               <button type="button" onClick={goes("ai")}><Sign name="usage" /> <b>Usage</b>{first ? <small>{first.left > 0 ? `${percent(first)}% used` : "Used up"}</small> : null}</button>
-              <button type="button" aria-expanded={helps} onClick={() => setHelps(!helps)}><Sign name="help" /> <b>Help</b><Icon name={helps ? "down" : "fold"} size="small" /></button>
+              {CALLED ? null : <><button type="button" aria-expanded={helps} onClick={() => setHelps(!helps)}><Sign name="help" /> <b>Help</b><Icon name={helps ? "down" : "fold"} size="small" /></button>
               {helps ? <div className="me-help">{link("designs", "Guide", `${CODE}#readme`, undefined, true)}{link("community", "Questions", `${CODE}/issues`, undefined, true)}{link("say", "Contact us", CONTACT)}</div> : null}
-              {link("say", "Send feedback", `${CONTACT}?subject=Feedback%20about%20Open%20Maker`)}
+              {link("say", "Send feedback", `${CONTACT}?subject=Feedback%20about%20Open%20Maker`)}</>}
               <hr />
               {me.sells ? canUpgrade(me) ? <span className="me-up">{link("plan", "Upgrade plan", PRICING)}</span> : link("plan", "Manage plan", `${out}/billing`) : null}
-              {link("app", "Get the app", OUR_APP, <small>Mac and Windows</small>)}
-              <hr />
+              {CALLED ? null : <>{link("app", "Get the app", OUR_APP, <small>Mac and Windows</small>)}<hr /></>}
               <button type="button" onClick={() => void logsOut(out).then((good) => setWrong(good ? "" : WRONG))}><Sign name="leave" /> <b>Log out</b></button>
               {wrong ? <p className="red" role="alert">{wrong}</p> : null}
             </>

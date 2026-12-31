@@ -87,6 +87,11 @@ export const useWaitsForMe = () => useSyncExternalStore(listen, () => !me && !fa
 
 /** Whoever gives the page does it. Afterwards nobody is signed in, and the same address shows what a stranger sees. */
 export async function logsOut(account: string): Promise<boolean> {
+  const { out } = document.documentElement.dataset; // whoever signs people in has a page of its own for that, as Cloudflare Access does (`friends/`)
+  if (out) {
+    window.location.assign(out);
+    return true;
+  }
   try {
     const answer = await fetch(`${account}/sign-out`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Open-Maker": "page" }, body: "" });
     if (!answer.ok) return false;

@@ -41,7 +41,7 @@ if WINDOWS:
 if sys.platform != "win32":  # written out, so that the check of the kinds of values understands it
     import resource
 
-WALL_SECONDS = 60.0 if hosted.on() else 120.0  # how long a person waits before a drawing is stopped
+WALL_SECONDS = hosted.wall_seconds()  # how long a person waits before a drawing is stopped
 # Loading the drawing library does not count as drawing. The first time after an install macOS looks through each of its
 # files, which can take a minute.
 LOADING_SECONDS = 240.0

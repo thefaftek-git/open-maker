@@ -29,8 +29,20 @@ export interface Takes {
   folder: boolean;
 }
 
+/** Whoever stands in front of a server may take only so much at once (`data-pieces` in the first line, `friends/door.py`). The last piece brings the answer. */
+async function inPieces(file: File, most: number): Promise<{ file: Card }> {
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((one) => one.toString(16).padStart(2, "0")).join("");
+  for (let at = 0; ; at += most) {
+    const said = await ask<{ file: Card }>("/-/pieces", file.slice(at, at + most), null, { "X-File-Name": encodeURIComponent(file.name), "X-Piece-Of": id, "X-Piece-At": String(at), "X-Whole-Length": String(file.size) });
+    if (at + most >= file.size) return said;
+  }
+}
+
 export const bring = {
-  file: (file: File) => ask<{ file: Card }>("/api/files", new Blob([file]), null, { "X-File-Name": encodeURIComponent(file.name) }),
+  file: (file: File) => {
+    const most = Number(document.documentElement.dataset.pieces);
+    return most && file.size > most ? inPieces(file, most) : ask<{ file: Card }>("/api/files", new Blob([file]), null, { "X-File-Name": encodeURIComponent(file.name) });
+  },
   /** Opens the Mac's own window. `null` when somebody closed it without choosing. */
   folder: () => ask<{ file: Card | null }>("/api/files/folder", {}),
   design: async (design: string) => ask<{ file: Card }>("/api/files/design", { design, ...(await api.settle(design)) }),

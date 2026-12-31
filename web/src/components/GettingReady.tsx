@@ -1,5 +1,6 @@
 import { tryAgain, useLong, useWaiting } from "../lib/awake";
 import { OUR_APP } from "../shell/places";
+import { CALLED } from "../lib/hosted";
 
 /** On a server, under the box: why nothing comes yet. While all is as usual it says nothing. */
 export function GettingReady() {
@@ -12,8 +13,8 @@ export function GettingReady() {
   if (waits === "full") {
     return (
       <div className="under-box used-up getting" role="status">
-        <p>A lot of people are designing right now. {place > 1 ? `You’re number ${place} in line` : "You’re next in line"}, and it starts automatically. If you’d rather not wait, you can use the free app right now.</p>
-        {app}
+        <p>{CALLED ? "Everybody’s place is taken right now. It starts by itself as soon as one is free." : <>A lot of people are designing right now. {place > 1 ? `You’re number ${place} in line` : "You’re next in line"}, and it starts automatically. If you’d rather not wait, you can use the free app right now.</>}</p>
+        {CALLED ? null : app}
       </div>
     );
   }
