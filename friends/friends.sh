@@ -12,7 +12,7 @@ secret() { # NAME PREFIX WHAT: typed without being shown, and kept in a file tha
   local said; read -rsp "$3: " said; echo; said=$(tr -d '[:space:]' <<< "$said"); [[ $said == $2* && ${#said} -gt 30 ]] || die "That doesn't look right. Nothing was changed."
   printf %s "$said" > "$H/.$1.new"; mv "$H/.$1.new" "$H/$1"; echo "Kept in $H/$1."
 }
-cloudflared() { command -v cloudflared || { [ -x "$F/bin/cloudflared" ] && echo "$F/bin/cloudflared"; } || die "cloudflared isn't installed. See README.md."; }
+cloudflared() { type -P cloudflared || { [ -x "$F/bin/cloudflared" ] && echo "$F/bin/cloudflared"; } || die "cloudflared isn't installed. See README.md."; }
 units() {
   mkdir -p "$U"
   cat > "$U/$DOOR" <<END
